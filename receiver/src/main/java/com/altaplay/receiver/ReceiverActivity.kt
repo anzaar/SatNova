@@ -2,6 +2,7 @@ package com.altaplay.receiver
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -16,6 +17,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
     private lateinit var client: Zen4Client
     private lateinit var status: TextView
     private lateinit var channelList: LinearLayout
+    private lateinit var sectionHeader: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,7 +50,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
                 postDelayed({ isEnabled = true }, 1800)
             }
         }
-        val section = TextView(this).apply {
+        sectionHeader = TextView(this).apply {
             text = "Chaînes réellement reçues du Zen 4"
             textSize = 20f
             setTextColor(Color.WHITE)
@@ -59,7 +61,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
         root.addView(heading)
         root.addView(status)
         root.addView(scan)
-        root.addView(section)
+        root.addView(sectionHeader)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
@@ -81,8 +83,9 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
             })
             return
         }
+        sectionHeader.text = "Chaînes reçues du Zen 4 · ${channels.size}"
         channels.forEach { channel ->
-            val item = Button(this).apply {
+            val item = TextView(this).apply {
                 text = "${channel.position}. ${channel.name}" +
                     (if (channel.radio) " · RADIO" else "") +
                     (channel.definition?.let { " · $it" } ?: "") +
