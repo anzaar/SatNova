@@ -90,20 +90,31 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
                     (if (channel.radio) " · RADIO" else "") +
                     (channel.definition?.let { " · $it" } ?: "") +
                     (if (channel.encrypted == true) " · 🔒" else "")
-                textSize = 15f
-                isAllCaps = false
+                textSize = 16f
+                setTextColor(Color.WHITE)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(18, 0, 18, 0)
+                isFocusable = true
+                isClickable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 10f
+                    setColor(Color.rgb(17, 35, 53))
+                    setStroke(1, Color.rgb(48, 75, 98))
+                }
                 setOnClickListener {
                     val result = client.tuneDetailed(channel)
                     status.text = when (result) {
-                        Zen4Client.TuneResult.SENT -> "Commande envoyée · ${channel.name}"
+                        Zen4Client.TuneResult.SENT -> "Commande envoyée · ${channel.name} · vérification…"
                         Zen4Client.TuneResult.DISCONNECTED -> "Zen 4 déconnecté"
                         Zen4Client.TuneResult.CHANNEL_NOT_FOUND -> "Chaîne absente du catalogue actuel"
                         Zen4Client.TuneResult.SEND_FAILED -> "Échec d'envoi de la commande"
                     }
                 }
             }
-            channelList.addView(item, LinearLayout.LayoutParams(-1, 58))
+            val density = resources.displayMetrics.density
+            channelList.addView(item, LinearLayout.LayoutParams(-1, (54 * density).toInt()).apply {
+                bottomMargin = (6 * density).toInt()
+            })
         }
     }
 
