@@ -432,9 +432,13 @@ internal class Zen4Client(private val context: Context, private val listener: Li
             lastChannelPoll = 0
             while (active.get() && session === sock) {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastStatePoll > 5000) {
+                val waitingForTune = pendingTune.isNotBlank()
+                val statePollInterval = if (waitingForTune) 900L else 5000L
+                if (now - lastStatePoll > statePollInterval) {
+                    // While tuning, ask the receiver for its actual current
+                    // service more frequently; do not infer success from send().
                     request(sock, 3)
-                    request(sock, 15)
+                    if (!waitingForTune) request(sock, 15)
                     lastStatePoll = now
                 }
                 if (!tpRequested && now - lastStatePoll < 2500L) {
@@ -457,7 +461,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                 try { readReply(sock) } catch (_: SocketTimeoutException) { }
                 if (pendingTune.isNotBlank() && SystemClock.elapsedRealtime() - pendingTuneAt > 9000) {
                     pendingTune = ""
-                    tell(true, "Changement de chaîne non confirmé")
+                    tell(true, "Commande envoyée, mais le Zen 4 n'a pas confirmé la nouvelle chaîne")
                 }
             }
         } finally {
@@ -596,7 +600,9 @@ internal class Zen4Client(private val context: Context, private val listener: Li
             }
         }
         if (kind == 3) {
-            val id = items.firstOrNull()?.let { value(it, "Data", "ProgramId", "ServiceID") }
+            val id = items.firstOrNull()?.let { value(it,
+                "Data", "ProgramId", "ProgramID", "ServiceID", "ServiceId",
+                "ChannelID", "ChannelId", "CurrentProgramId", "CurrentServiceId") }
             if (!id.isNullOrBlank()) {
                 current = id
                 main.post { listener.playing(id) }
@@ -608,9 +614,13 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                 }
             }
         }
-        if (kind == 1000 && status != 0) {
-            pendingTune = ""
-            tell(true, "Changement refusé par le récepteur ($status)")
+        if (kind == 1000 && pendingTune.isNotBlank()) {
+            if (status == 0) {
+                tell(true, "Commande acceptée · vérification de la chaîne en cours…")
+            } else {
+                pendingTune = ""
+                tell(true, "Changement refusé par le récepteur ($status)")
+            }
         }
     }
 
