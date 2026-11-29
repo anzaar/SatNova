@@ -20,8 +20,8 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
  private val solo="solo"
  private fun assignments()=try{JSONObject(prefs.getString(assignmentsKey,"{}")?:"{}")}catch(_:Exception){JSONObject()}
  private fun labels()=try{JSONObject(prefs.getString(labelsKey,"{}")?:"{}")}catch(_:Exception){JSONObject()}
- fun nameOf(key:String)=if(key.startsWith("duplicate:"))key.removePrefix("duplicate:").replaceFirstChar{it.titlecase(Locale.ROOT)}
-  else defaults[key]?:labels().optString(key,key.removePrefix("custom:"))
+ fun nameOf(key:String)=labels().optString(key,if(key.startsWith("duplicate:"))key.removePrefix("duplicate:").replaceFirstChar{it.titlecase(Locale.ROOT)}
+  else defaults[key]?:key.removePrefix("custom:"))
  private fun norm(raw:String)=Normalizer.normalize(raw,Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
   .lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+")," ").trim().replace(Regex("\\s+")," ")
  private fun family(c:ZenChannel):String?=when{
@@ -61,10 +61,8 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
   prefs.edit().putString(labelsKey,data.toString()).apply();return key
  }
  fun rename(key:String,label:String):Boolean{
-  if(!key.startsWith("custom:"))return false
   val v=label.trim().take(40);if(v.isBlank()||v.contains('\\n'))return false
-  val data=labels();if(!data.has(key))return false
-  data.put(key,v);prefs.edit().putString(labelsKey,data.toString()).apply();return true
+  val data=labels();data.put(key,v);prefs.edit().putString(labelsKey,data.toString()).apply();return true
  }
  fun assign(id:String,key:String?){val data=assignments();if(key==null)data.remove(id)else data.put(id,key);prefs.edit().putString(assignmentsKey,data.toString()).apply()}
  fun remove(id:String)=assign(id,solo)
