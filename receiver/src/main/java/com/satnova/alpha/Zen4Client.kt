@@ -255,6 +255,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         val sock = session ?: return false
         if (!authorized || sock.isClosed || !sock.isConnected || !active.get()) return false
         if (channels.none { it.id == channel.id } || current != channel.id) return false
+        if (pendingStream == channel.id) return true
         pendingStream = channel.id
         pendingStreamAt = SystemClock.elapsedRealtime()
         try {
