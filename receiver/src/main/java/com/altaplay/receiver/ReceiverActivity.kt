@@ -42,7 +42,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private val ink=0xFF18242D.toInt()
  private val muted=0xFF687680.toInt()
  private val green=0xFF438B73.toInt()
- private val bg=0xFFF0F4F6.toInt()
+ private val bg=0xEEF0F4F6.toInt()
 
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
