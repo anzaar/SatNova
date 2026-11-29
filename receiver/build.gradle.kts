@@ -9,8 +9,14 @@ android {
         applicationId = "com.altaplay.receiver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.2.3-preview"
+        versionCode = 6
+        versionName = "0.2.4-preview"
+    }
+    buildTypes {
+        getByName("debug") {
+            // Install beside earlier builds even when their signing certificate differs.
+            applicationIdSuffix = ".preview"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

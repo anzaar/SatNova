@@ -7,19 +7,27 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - '.github/workflows/build-altaplay-receiver.yml'
+      - '.github/preview-debug.keystore.b64'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
-  receiver-debug:
+  receiver-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - name: Prepare stable preview signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/preview-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
       - name: Prepare Android SDK
         shell: bash
         run: |
@@ -36,9 +44,43 @@ jobs:
           gradle-version: '8.9'
       - name: Run receiver tests and build APK
         run: gradle --no-daemon --stacktrace :receiver:testDebugUnitTest :receiver:assembleDebug
+      - name: Validate APK and signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="receiver/build/outputs/apk/debug/receiver-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" | tail -n 2
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 3
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: AltaPlay-Receiver-0.2.2-preview
+          name: AltaPlay-Receiver-0.2.4-preview
           path: receiver/build/outputs/apk/debug/receiver-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST_SHA="$(gh api "repos/${GH_REPO}/commits/feature/altaplay-receiver" --jq '.sha')"
+          if [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale preview publication"
+            exit 0
+          fi
+          cp receiver/build/outputs/apk/debug/receiver-debug.apk AltaPlay-Receiver-0.2.4-preview.apk
+          TAG="altaplay-receiver-0.2.4-preview"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease \
+              --title "AltaPlay Receiver 0.2.4 Preview" \
+              --target "$GITHUB_SHA" \
+              --notes "Preview build for Android 14+ testing. Installs alongside the earlier com.altaplay.receiver package as com.altaplay.receiver.preview. Stable debug signing is used for repeatable preview updates. HDMI/CEC and receiver signal behavior still require device testing."
+          else
+            gh release edit "$TAG" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" AltaPlay-Receiver-0.2.4-preview.apk --clobber
+          echo "Direct APK URL: https://github.com/${GH_REPO}/releases/download/$TAG/AltaPlay-Receiver-0.2.4-preview.apk"
