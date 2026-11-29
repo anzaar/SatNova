@@ -200,7 +200,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   body.addView(label("التحكم عن بُعد أثناء HDMI",19f,ink,true))
   body.addView(label("فعّل خدمة إمكانية الوصول لتلقي أزرار الاتجاهات والأرقام والقنوات أثناء مشاهدة HDMI. الخدمة اختيارية وتعمل فقط بعد تسليح جلسة مؤقتة لمدة ساعتين. زر HOME وHDMI والصوت والطاقة يبقون للتلفاز.",13f,muted).apply{setPadding(0,dp(8),0,dp(12))})
   body.addView(label(if(bridge.getBoolean("service_active",false))"خدمة إمكانية الوصول: مفعّلة" else "خدمة إمكانية الوصول: غير مفعّلة",13f,green,true).apply{setPadding(0,0,0,dp(8))})
-  fun add(s:String,fn:()->Unit){body.addView(button(s,fn=fn),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})}
+  fun add(s:String,fn:()->Unit){body.addView(button(s,click=fn),LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})}
   add("1 · فتح إعدادات إمكانية الوصول"){try{startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}catch(_:Exception){startActivity(Intent(Settings.ACTION_SETTINGS))}}
   add("2 · تفعيل جلسة HDMI لساعتين"){bridge.edit().putBoolean("armed",true).putLong("armed_since",System.currentTimeMillis()).putBoolean("hdmi_seen",false).apply();status.text="جلسة HDMI جاهزة · انتقل إلى HDMI"}
   add("إيقاف جلسة HDMI"){bridge.edit().putBoolean("armed",false).putBoolean("hdmi_seen",false).apply();status.text="تم إيقاف تحويل الأزرار"}
