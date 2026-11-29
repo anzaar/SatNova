@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +19,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,7 +41,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private lateinit var client:Zen4Client
  private lateinit var logos:ChannelLogoStore
  private lateinit var status:TextView
- private lateinit var channelList:LinearLayout
+ private lateinit var channelList:GridLayout
  private lateinit var countLabel:TextView
  private lateinit var search:EditText
  private val channels=mutableListOf<ZenChannel>()
@@ -53,6 +55,8 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private var vlc:LibVLC?=null
  private var vlcPlayer:MediaPlayer?=null
  private var previewUrl=""
+ private var previewConfirmed=false
+ private var previewChoices:LinearLayout?=null
  private val prefs by lazy{getSharedPreferences("altaplay_receiver_ui",MODE_PRIVATE)}
  private val bridge by lazy{getSharedPreferences("zen4_hdmi_bridge",MODE_PRIVATE)}
  private val families by lazy{ChannelFamilies(prefs)}
@@ -68,9 +72,12 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   window.decorView.setBackgroundColor(bg)
   logos=ChannelLogoStore(applicationContext){render()}
   buildUi()
+  showDeviceModePrompt()
   client=Zen4SessionHub.attach(this,this,this)
  }
  private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+ private fun gridColumns():Int{val w=resources.displayMetrics.widthPixels/resources.displayMetrics.density;return when{w>=1100->5;w>=780->4;w>=520->3;else->2}}
+ private fun addGridCard(view:View){val p=GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED,1f),GridLayout.spec(GridLayout.UNDEFINED,1f)).apply{width=0;height=dp(142);setMargins(dp(4),dp(4),dp(4),dp(4))};channelList.addView(view,p)}
  private fun shape(color:Int,stroke:Int=0,radius:Int=14)=GradientDrawable().apply{
   setColor(color);cornerRadius=dp(radius).toFloat();if(stroke!=0)setStroke(dp(1),stroke)
  }
@@ -113,7 +120,9 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   horizontal.addView(controls);root.addView(horizontal,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
   countLabel=label("القنوات المستلمة فعلياً",15f,ink,true)
   countLabel.setPadding(dp(2),dp(12),0,dp(8));root.addView(countLabel)
-  channelList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  channelList=GridLayout(this).apply{
+   columnCount=gridColumns();alignmentMode=GridLayout.ALIGN_BOUNDS;useDefaultMargins=false
+  }
   val scroll=ScrollView(this).apply{isFillViewport=true;addView(channelList)}
   root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   setContentView(root)
@@ -150,7 +159,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private fun ordered(list:List<ZenChannel>)=list.sortedBy{it.position}
  private fun render(){
   if(!::channelList.isInitialized)return
-  channelList.removeAllViews()
+  channelList.removeAllViews();channelList.columnCount=gridColumns()
   val fav=ids("favs");val manualTnt=ids("tnt")
   val q=search.text.toString().trim().lowercase(Locale.ROOT)
   val source=when(filter){
@@ -160,41 +169,38 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
    else->ordered(channels.filter{!it.radio})
   }.filter{q.isBlank()||name(it).lowercase(Locale.ROOT).contains(q)}
   countLabel.text=when(filter){"FAV"->"المفضلة · ${source.size}";"TNT"->"مجموعة TNT · ${source.size}";"RADIO"->"الإذاعات · ${source.size}";else->"القنوات حسب ترتيب Zen 4 · ${source.size}"}
-  if(source.isEmpty()){channelList.addView(label(if(channels.isEmpty())"في انتظار قائمة القنوات من Zen 4…" else "لا توجد قنوات في هذا القسم.",15f,muted).apply{setPadding(dp(10),dp(22),dp(10),dp(22))});return}
-  if(filter=="RADIO"){
-   source.forEach{channelList.addView(channelRow(it))}
-  }else{
-   families.tiles(source).forEach{tile->channelList.addView(tileRow(tile))}
-  }
+  if(source.isEmpty()){val empty=label(if(channels.isEmpty())"في انتظار قائمة القنوات من Zen 4…" else "لا توجد قنوات في هذا القسم.",15f,muted).apply{gravity=Gravity.CENTER;setPadding(dp(10),dp(22),dp(10),dp(22))};channelList.addView(empty,GridLayout.LayoutParams(GridLayout.spec(0,1),GridLayout.spec(0,channelList.columnCount)).apply{width=-1;height=dp(100)});return}
+  if(filter=="RADIO") source.forEach{addGridCard(channelRow(it))}
+  else families.tiles(source).forEach{tile->addGridCard(tileRow(tile))}
  }
  private fun tileRow(tile:ChannelFamilies.Tile):View{
   val c=tile.first
   val row=LinearLayout(this).apply{
-   orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+   orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
    setPadding(dp(9),dp(8),dp(10),dp(8));background=shape(Color.WHITE,0xFFDCE4E8.toInt())
    isClickable=true;isFocusable=true
    setOnClickListener{if(tile.members.size>1||tile.key!=null)showFamily(tile) else openPreview(c)}
    setOnLongClickListener{if(tile.key!=null)editGroup(tile) else channelActions(c);true}
   }
   val logo=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setPadding(dp(3),dp(3),dp(3),dp(3));background=shape(0xFFF4F6F7.toInt(),0xFFE0E6EA.toInt())}
-  row.addView(logo,LinearLayout.LayoutParams(dp(58),dp(58)));logos.bind(logo,c)
-  val col=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(11),0,dp(4),0)}
+  row.addView(logo,LinearLayout.LayoutParams(dp(68),dp(68)));logos.bind(logo,c)
+  val col=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4),dp(5),dp(4),0)}
   col.addView(label(tile.label,16f,ink,true))
   val variants=tile.members.joinToString("  ·  "){member->name(member)}
   col.addView(label(if(tile.members.size>1)"${tile.members.size} قنوات / نسخ: $variants" else channelMeta(c),11f,muted))
-  row.addView(col,LinearLayout.LayoutParams(0,-2,1f))
-  row.addView(label(if(tile.members.size>1)"▦" else "›",21f,muted))
+  row.addView(col,LinearLayout.LayoutParams(-1,0,1f))
+  row.addView(label(if(tile.members.size>1)"▦ ${tile.members.size}" else "معاينة",11f,muted,true))
   row.setOnClickListener{if(tile.members.size>1||tile.key!=null)showFamily(tile) else openPreview(c)}
-  return row.apply{layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)}}
+  return row
  }
  private fun channelRow(c:ZenChannel):View{
-  val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(9),dp(7),dp(10),dp(7));background=shape(Color.WHITE,0xFFDCE4E8.toInt());isClickable=true;setOnClickListener{openPreview(c)};setOnLongClickListener{channelActions(c);true}}
+  val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(9),dp(7),dp(10),dp(7));background=shape(Color.WHITE,0xFFDCE4E8.toInt());isClickable=true;setOnClickListener{openPreview(c)};setOnLongClickListener{channelActions(c);true}}
   val logo=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setPadding(dp(3),dp(3),dp(3),dp(3))}
-  row.addView(logo,LinearLayout.LayoutParams(dp(52),dp(52)));logos.bind(logo,c)
-  val col=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(11),0,dp(4),0)}
+  row.addView(logo,LinearLayout.LayoutParams(dp(64),dp(64)));logos.bind(logo,c)
+  val col=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(4),dp(5),dp(4),0)}
   col.addView(label(name(c),15f,ink,true));col.addView(label(channelMeta(c),11f,muted))
-  row.addView(col,LinearLayout.LayoutParams(0,-2,1f));row.addView(label("›",24f,muted))
-  return row.apply{layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)}}
+  row.addView(col,LinearLayout.LayoutParams(-1,0,1f));row.addView(label("معاينة",11f,muted))
+  return row
  }
  private fun channelMeta(c:ZenChannel):String=listOfNotNull(if(c.radio)"RADIO" else "TV",c.definition,c.frequencyMhz?.let{"$it MHz"},if(c.encrypted==true)"Cryptée" else null,if(c.tnt||c.id in ids("tnt")||ChannelDescription.tnt(c))"TNT" else null).joinToString(" · ")
  private fun showFamily(tile:ChannelFamilies.Tile){
@@ -300,11 +306,15 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   previewStatus=label("تأكيد اختيار القناة من Zen 4…",13f,muted).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(9))}
   root.addView(previewStatus)
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  actions.addView(button("إغلاق"){previewDialog?.dismiss()},LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=dp(5)})
-  actions.addView(button("تأكيد والانتقال إلى HDMI",true){switchToHdmi()},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(5)})
+  actions.addView(button("إغلاق"){previewDialog?.dismiss()},LinearLayout.LayoutParams(-1,-2))
+  root.addView(label("اضغط OK مرة أخرى من ريموت التلفاز لتأكيد القناة والانتقال إلى HDMI",12f,green,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(5))})
   root.addView(actions)
+  val options=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
+  previewChoices=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  ordered(channels.filter{!it.radio&&it.id!=c.id}).take(40).forEach{other->previewChoices?.addView(button(name(other)){openPreview(other)},LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(6)})}
+  options.addView(previewChoices);root.addView(label("قنوات أخرى · اختر للمعاينة",12f,muted).apply{setPadding(0,dp(5),0,dp(4))});root.addView(options,LinearLayout.LayoutParams(-1,-2))
   previewDialog=AlertDialog.Builder(this).setView(root).create()
-  previewDialog?.setOnDismissListener{closePlayer();pendingPreview=null;previewDialog=null;previewStatus=null;previewVideo=null;previewUrl=""}
+  previewDialog?.setOnDismissListener{closePlayer();pendingPreview=null;previewDialog=null;previewStatus=null;previewVideo=null;previewUrl="";previewChoices=null;previewConfirmed=false}
   previewDialog?.show()
   val result=client.tuneDetailed(c)
   when(result){
@@ -322,7 +332,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private fun startVlc(url:String){
   val view=previewVideo?:return
   try{
-   val engine=LibVLC(this,arrayListOf("--network-caching=1500","--live-caching=1500","--http-continuous","--no-video-title-show"))
+   val engine=LibVLC(applicationContext,arrayListOf("--network-caching=550","--live-caching=550","--no-video-title-show"))
    vlc=engine
    val player=MediaPlayer(engine);vlcPlayer=player
    player.attachViews(view,null,false,false)
@@ -336,8 +346,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
     }
    }}
    val media=Media(engine,Uri.parse(url))
-   media.addOption(":network-caching=1500");media.addOption(":live-caching=1500")
-   if(url.startsWith("http://",true)||url.startsWith("https://",true))media.addOption(":http-continuous")
+   media.addOption(":network-caching=550");media.addOption(":live-caching=550")
    player.media=media;media.release();player.volume=100;player.play()
   }catch(e:Exception){previewStatus?.text="خطأ VLC: ${e.message}";closePlayer()}
   catch(e:UnsatisfiedLinkError){previewStatus?.text="مكتبة VLC غير متوافقة مع هذا الجهاز";closePlayer()}
@@ -362,7 +371,26 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   }catch(_:Exception){false}
   if(!handled)AlertDialog.Builder(this).setTitle("الانتقال إلى HDMI").setMessage("المعاينة تمت داخل التطبيق. جهاز التحكم الحالي لا يتيح تبديل مدخل HDMI عن بُعد من هذا الهاتف. استعمل زر SOURCE / INPUT في التلفاز واختر HDMI 1.").setPositiveButton("حسناً",null).show()
  }
+ private fun showDeviceModePrompt(){
+  if(prefs.getString("device_mode",null)!=null){applyDeviceMode(prefs.getString("device_mode","tv")!!);return}
+  AlertDialog.Builder(this).setTitle("كيف ستستخدم AltaPlay Receiver؟")
+   .setMessage("اختر الجهاز لضبط اتجاه الشاشة وحجم الواجهة.")
+   .setPositiveButton("التلفاز / Android TV"){_,_->prefs.edit().putString("device_mode","tv").apply();applyDeviceMode("tv")}
+   .setNegativeButton("الهاتف"){_,_->prefs.edit().putString("device_mode","phone").apply();applyDeviceMode("phone")}
+   .setCancelable(false).show()
+ }
+ private fun applyDeviceMode(mode:String){requestedOrientation=if(mode=="tv")ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
+ override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean{
+  if(previewDialog?.isShowing==true&&event.action==android.view.KeyEvent.ACTION_DOWN&&event.keyCode in listOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER,android.view.KeyEvent.KEYCODE_ENTER,android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)){
+   if(!previewConfirmed){previewConfirmed=true;switchToHdmi()};return true
+  }
+  return super.dispatchKeyEvent(event)
+ }
  private fun settings(){
+  val mode=if(prefs.getString("device_mode","tv")=="phone")"الهاتف" else "التلفاز"
+  val modeButton=button("تغيير نمط الجهاز الحالي · $mode"){AlertDialog.Builder(this).setTitle("اختيار الجهاز").setItems(arrayOf("التلفاز / Android TV","الهاتف")){_,i->val m=if(i==0)"tv" else "phone";prefs.edit().putString("device_mode",m).apply();applyDeviceMode(m)}.show()}
+  val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(16),dp(18),dp(10))}
+  body.addView(modeButton,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
   val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(16),dp(18),dp(10))}
   body.addView(label("التحكم عن بُعد أثناء HDMI",19f,ink,true))
   body.addView(label("فعّل خدمة إمكانية الوصول لتلقي أزرار الاتجاهات والأرقام والقنوات أثناء مشاهدة HDMI. الخدمة اختيارية وتعمل فقط بعد تسليح جلسة مؤقتة لمدة ساعتين. زر HOME وHDMI والصوت والطاقة يبقون للتلفاز.",13f,muted).apply{setPadding(0,dp(8),0,dp(12))})
