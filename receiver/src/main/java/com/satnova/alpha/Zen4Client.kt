@@ -54,6 +54,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         fun tuneFailed(channel: ZenChannel, reason: String) { }
         fun streamUrl(channel: ZenChannel, url: String) { }
         fun streamFailed(channel: ZenChannel, reason: String) { }
+        fun signalInfo(message: String) { }
     }
 
     private val prefs = context.getSharedPreferences("zen4_tv", Context.MODE_PRIVATE)
@@ -76,6 +77,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
     @Volatile private var current = ""
     private var lastStatePoll = 0L
     private var lastChannelPoll = 0L
+    private var lastSignalPoll = 0L
     private var requestedThrough = -1
     private var knownCount = 0
     private val collected = linkedMapOf<String, ZenChannel>()
@@ -516,6 +518,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
             tpRequested = false
             lastStatePoll = 0
             lastChannelPoll = 0
+            lastSignalPoll = 0
             while (active.get() && session === sock) {
                 val now = SystemClock.elapsedRealtime()
                 val waitingForTune = pendingTune.isNotBlank()
@@ -531,6 +534,10 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     // Read-only transponder list, already used by phone SatNova.
                     request(sock, 24)
                     tpRequested = true
+                }
+                if (now - lastSignalPoll > 3500L) {
+                    request(sock, 403)
+                    lastSignalPoll = now
                 }
                 if (now - lastChannelPoll > 3500) {
                     val size = synchronized(collected) { collected.size }
@@ -665,6 +672,27 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         if (kind == 15 || kind == 14) {
             items.firstOrNull()?.let { obj ->
                 knownCount = value(obj, "ChannelNum")?.toIntOrNull()?.coerceIn(0, 20000) ?: knownCount
+            }
+        }
+        if (kind == 403 && status == 0) {
+            val info = items.firstOrNull()
+            if (info != null) {
+                fun percent(vararg keys: String): String? {
+                    val raw = value(info, *keys) ?: return null
+                    val number = raw.trim().removeSuffix("%").trim().toDoubleOrNull() ?: return null
+                    return if (number.isFinite() && number in 0.0..100.0) "${number.toInt()}%" else null
+                }
+                val strength = percent("strength", "SignalStrength", "SignalLevel", "Signal")
+                val quality = percent("quality", "SignalQuality", "QualityLevel")
+                val ber = value(info, "BER", "Ber")
+                if (strength != null || quality != null || ber != null) {
+                    val message = listOfNotNull(
+                        strength?.let { "قوة الإشارة: $it" },
+                        quality?.let { "الجودة: $it" },
+                        ber?.let { "BER: $it" }
+                    ).joinToString(" · ")
+                    main.post { listener.signalInfo(message) }
+                }
             }
         }
         if (kind == 24 && status == 0) {
