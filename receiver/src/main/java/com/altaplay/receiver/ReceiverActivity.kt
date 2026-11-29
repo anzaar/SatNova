@@ -331,12 +331,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
    .setCancelable(false).show()
  }
  private fun applyDeviceMode(mode:String){requestedOrientation=if(mode=="tv")ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
- override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean{
-  if(previewDialog?.isShowing==true&&event.action==android.view.KeyEvent.ACTION_DOWN&&event.keyCode in listOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER,android.view.KeyEvent.KEYCODE_ENTER,android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)){
-   if(!previewConfirmed){previewConfirmed=true;switchToHdmi()};return true
-  }
-  return super.dispatchKeyEvent(event)
- }
  private fun settings(){
   val mode=if(prefs.getString("device_mode","tv")=="phone")"الهاتف" else "التلفاز"
   val modeButton=button("تغيير نمط الجهاز الحالي · $mode"){AlertDialog.Builder(this).setTitle("اختيار الجهاز").setItems(arrayOf("التلفاز / Android TV","الهاتف")){_,i->val m=if(i==0)"tv" else "phone";prefs.edit().putString("device_mode",m).apply();applyDeviceMode(m)}.show()}
