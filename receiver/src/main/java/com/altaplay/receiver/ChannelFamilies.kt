@@ -1,6 +1,7 @@
 package com.altaplay.receiver
 
 import android.content.SharedPreferences
+import com.satnova.alpha.ZenChannel
 import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
@@ -56,7 +57,7 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
   return result
  }
  fun create(label:String):String?{
-  val v=label.trim().take(40);if(v.isBlank()||v.contains('\\n'))return null
+  val v=label.trim().take(40);if(v.isBlank()||v.contains('\n'))return null
   val key="custom:"+UUID.randomUUID();val data=labels().put(key,v)
   prefs.edit().putString(labelsKey,data.toString()).apply();return key
  }
