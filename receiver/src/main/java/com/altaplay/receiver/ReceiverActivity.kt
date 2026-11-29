@@ -205,8 +205,17 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private fun channelMeta(c:ZenChannel):String=listOfNotNull(if(c.radio)"RADIO" else "TV",c.definition,c.frequencyMhz?.let{"$it MHz"},if(c.encrypted==true)"Cryptée" else null,if(c.tnt||c.id in ids("tnt")||ChannelDescription.tnt(c))"TNT" else null).joinToString(" · ")
  private fun showFamily(tile:ChannelFamilies.Tile){
   val members=ordered(tile.members)
-  AlertDialog.Builder(this).setTitle(tile.label)
-   .setItems(members.map{ "${name(it)}   ·   ${channelMeta(it)}" }.toTypedArray()){_,index->openPreview(members[index])}
+  val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))}
+  panel.addView(label("${members.size} قناة · اختر قناة لفتح المعاينة",13f,muted).apply{setPadding(dp(4),dp(3),dp(4),dp(9))})
+  val grid=GridLayout(this).apply{columnCount=gridColumns();alignmentMode=GridLayout.ALIGN_BOUNDS;useDefaultMargins=false}
+  members.forEach{channel->
+   val card=channelRow(channel)
+   card.setOnLongClickListener{channelActions(channel);true}
+   grid.addView(card,GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED,1f),GridLayout.spec(GridLayout.UNDEFINED,1f)).apply{width=0;height=dp(142);setMargins(dp(4),dp(4),dp(4),dp(4))})
+  }
+  val scroll=ScrollView(this).apply{addView(grid)}
+  panel.addView(scroll,LinearLayout.LayoutParams(-1,dp(360)))
+  AlertDialog.Builder(this).setTitle(tile.label).setView(panel)
    .setNeutralButton("تعديل المجموعة"){_,_->editGroup(tile)}
    .setNegativeButton("إغلاق",null).show()
  }
@@ -311,7 +320,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   root.addView(actions)
   val options=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
   previewChoices=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  ordered(channels.filter{!it.radio&&it.id!=c.id}).take(40).forEach{other->previewChoices?.addView(button(name(other)){openPreview(other)},LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(6)})}
+  ordered(channels.filter{!it.radio&&it.id!=c.id}).take(40).forEach{other->previewChoices?.addView(button(name(other)){previewDialog?.dismiss();openPreview(other)},LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(6)})}
   options.addView(previewChoices);root.addView(label("قنوات أخرى · اختر للمعاينة",12f,muted).apply{setPadding(0,dp(5),0,dp(4))});root.addView(options,LinearLayout.LayoutParams(-1,-2))
   previewDialog=AlertDialog.Builder(this).setView(root).create()
   previewDialog?.setOnDismissListener{closePlayer();pendingPreview=null;previewDialog=null;previewStatus=null;previewVideo=null;previewUrl="";previewChoices=null;previewConfirmed=false}
