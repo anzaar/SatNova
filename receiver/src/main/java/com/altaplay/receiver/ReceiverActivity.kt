@@ -325,6 +325,11 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   actions.addView(button("إغلاق"){previewDialog?.dismiss()},LinearLayout.LayoutParams(-1,-2))
   root.addView(actions)
   previewDialog=AlertDialog.Builder(this).setView(root).create()
+  previewDialog?.setOnKeyListener{_,keyCode,event->
+   if(event.action==android.view.KeyEvent.ACTION_DOWN&&keyCode in listOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER,android.view.KeyEvent.KEYCODE_ENTER,android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)){
+    if(!previewConfirmed){previewConfirmed=true;switchToHdmi()};true
+   }else false
+  }
   previewDialog?.setOnDismissListener{closePlayer();pendingPreview=null;previewDialog=null;previewStatus=null;previewVideo=null;previewUrl="";previewChoices=null;previewConfirmed=false}
   previewDialog?.show()
   val result=client.tuneDetailed(c)
