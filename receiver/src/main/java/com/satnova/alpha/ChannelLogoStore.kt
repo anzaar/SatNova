@@ -95,7 +95,7 @@ internal class ChannelLogoStore(context: Context, private val onIndexReady: () -
     private val root = File(context.filesDir, "channel-logos").apply { mkdirs() }
     private val executor = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
-    private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val pending = mutableMapOf<String, MutableList<WeakReference<ImageView>>>()
@@ -258,9 +258,16 @@ internal class ChannelLogoStore(context: Context, private val onIndexReady: () -
         if (sourceUrl.substringBefore('?').endsWith(".svg", ignoreCase = true)) {
             return try {
                 val svg = SVG.getFromString(String(data, Charsets.UTF_8))
-                val image = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(image)
-                canvas.drawPicture(svg.renderToPicture(320, 320))
+                // Render using the SVG's own intrinsic viewport instead of forcing
+                // every logo into a square canvas (which can clip wide/tall marks).
+                val picture = svg.renderToPicture()
+                val sourceWidth = picture.width.coerceAtLeast(1)
+                val sourceHeight = picture.height.coerceAtLeast(1)
+                val scale = minOf(1f, 640f / maxOf(sourceWidth, sourceHeight))
+                val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
+                val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
+                val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                Canvas(image).drawPicture(picture)
                 preserveWholeLogo(image)
             } catch (_: Exception) { null }
         }
