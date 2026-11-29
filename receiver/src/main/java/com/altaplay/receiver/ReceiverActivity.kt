@@ -4,6 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.media.tv.TvContract
+import android.media.tv.TvInputInfo
+import android.media.tv.TvInputManager
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
@@ -50,9 +54,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private var filter="ALL"
  private var pendingLogo:ZenChannel?=null
  private var pendingPreview:ZenChannel?=null
- private var previewDialog:AlertDialog?=null
- private var previewStatus:TextView?=null
- private var previewChoices:LinearLayout?=null
  private val prefs by lazy{getSharedPreferences("altaplay_receiver_ui",MODE_PRIVATE)}
  private val bridge by lazy{getSharedPreferences("zen4_hdmi_bridge",MODE_PRIVATE)}
  private val families by lazy{ChannelFamilies(prefs)}
@@ -134,7 +135,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  override fun playing(channelId:String){
   channels.firstOrNull{it.id==channelId}?.let{c->
    status.text="القناة الحالية: ${name(c)}"
-   if(pendingPreview?.id==channelId && previewUrl.isBlank())requestPreviewStream(c)
   }
  }
  override fun tuneConfirmed(channel:ZenChannel){
@@ -311,6 +311,17 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
    }.setNegativeButton("إلغاء"){_,_->pendingPreview=null}
    .setOnDismissListener{if(pendingPreview?.id==c.id)pendingPreview=null}.show()
  }
+ private fun switchToHdmi(){
+  val handled=try{
+   val manager=getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
+   val inputs=manager?.tvInputList?.filter{it.type==TvInputInfo.TYPE_HDMI}?:emptyList()
+   val connected=inputs.filter{try{manager?.getInputState(it.id)==TvInputManager.INPUT_STATE_CONNECTED}catch(_:Exception){false}}
+   val hdmi1=inputs.firstOrNull{it.loadLabel(this).toString().replace(Regex("\\s+"),"").equals("HDMI1",true)||it.id.contains("HDMI1",true)||it.id.contains("HDMI_1",true)}
+   val target=if(connected.size==1)connected.first() else hdmi1
+   if(target!=null){val intent=Intent(Intent.ACTION_VIEW,TvContract.buildChannelUriForPassthroughInput(target.id));if(intent.resolveActivity(packageManager)!=null){startActivity(intent);true}else false}else false
+  }catch(_:Exception){false}
+  if(!handled)status.text="تم تأكيد القناة · اختر مدخل HDMI من زر SOURCE في التلفاز"
+ }
  private fun showDeviceModePrompt(){
   if(prefs.getString("device_mode",null)!=null){applyDeviceMode(prefs.getString("device_mode","tv")!!);return}
   AlertDialog.Builder(this).setTitle("كيف ستستخدم AltaPlay Receiver؟")
@@ -340,14 +351,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   add("إيقاف جلسة HDMI"){bridge.edit().putBoolean("armed",false).putBoolean("hdmi_seen",false).apply();status.text="تم إيقاف تحويل الأزرار"}
   add("إعدادات البطارية والطاقة"){try{startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}catch(_:Exception){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}}
   AlertDialog.Builder(this).setView(body).setPositiveButton("إغلاق",null).show()
- }
- override fun onStop(){
-  closePlayer()
-  super.onStop()
- }
- override fun onResume(){
-  super.onResume()
-  if(previewDialog?.isShowing==true&&previewUrl.isNotBlank()&&vlcPlayer==null)startVlc(previewUrl)
  }
  override fun onDestroy(){
   if(::logos.isInitialized)logos.close()
