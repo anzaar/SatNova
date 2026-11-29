@@ -39,7 +39,8 @@ data class ZenChannel(
     val encrypted: Boolean? = null,
     val definition: String? = null,
     val frequencyMhz: Int? = null,
-    val tpIndex: String? = null
+    val tpIndex: String? = null,
+    val tnt: Boolean = false
 )
 
 internal class Zen4Client(private val context: Context, private val listener: Listener) {
@@ -581,6 +582,12 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                         "PiconUrl", "Logo", "ChannelIcon", "Icon", "Picon"))
                     val index = channelTpKey(obj, id)
                     val encrypted = flag(value(obj, "Scramble", "Scrambled", "Encrypted", "IsScrambled"))
+                    val delivery = listOfNotNull(
+                        value(obj, "TransmissionType", "DeliverySystem", "StreamType"),
+                        value(obj, "EncryptionType", "ScrambleType", "BissType")
+                    ).joinToString(" ")
+                    val explicitTnt = flag(value(obj, "MultiStream", "IsMultiStream", "BISS", "Biss", "IsBiss")) == true ||
+                        Regex("(?i)BISS|MULTI[ _-]?STREAM").containsMatchIn(delivery)
                     val mhz = frequency(value(obj, "Frequency", "Freq", "TPFreq", "FrequencyMHz"))
                         ?: index?.let(tpFrequencies::get)
                     collected[id] = ZenChannel(
@@ -589,7 +596,8 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                         encrypted ?: collected[id]?.encrypted,
                         definitionOf(obj, name) ?: collected[id]?.definition,
                         mhz ?: collected[id]?.frequencyMhz,
-                        index ?: collected[id]?.tpIndex
+                        index ?: collected[id]?.tpIndex,
+                        explicitTnt || collected[id]?.tnt == true
                     )
                     changed = true
                 }
@@ -633,7 +641,8 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                 .put("encrypted", it.encrypted)
                 .put("definition", it.definition)
                 .put("frequencyMhz", it.frequencyMhz)
-                .put("tpIndex", it.tpIndex))
+                .put("tpIndex", it.tpIndex)
+                .put("tnt", it.tnt))
         }
         val tmp = java.io.File(context.filesDir, "zen-catalogue.tmp")
         val dest = java.io.File(context.filesDir, "zen-catalogue.json")
@@ -663,7 +672,8 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                             if (obj.isNull("encrypted")) null else obj.optBoolean("encrypted"),
                             obj.optString("definition", "").ifBlank { null },
                             if (obj.isNull("frequencyMhz")) null else obj.optInt("frequencyMhz"),
-                            obj.optString("tpIndex", "").ifBlank { null })
+                            obj.optString("tpIndex", "").ifBlank { null },
+                            obj.optBoolean("tnt", false))
                     }
                 }
             }
