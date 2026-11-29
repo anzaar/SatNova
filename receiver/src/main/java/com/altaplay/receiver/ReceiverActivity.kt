@@ -79,7 +79,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   val searchBox=LinearLayout(this).apply{setPadding(dp(10),0,dp(10),0);background=shape(Color.WHITE,0xFFDDE4E8.toInt())}
   search=EditText(this).apply{
    hint="Rechercher une chaîne…";textSize=15f;setTextColor(ink);setHintTextColor(muted)
-   singleLine=true;imeOptions=EditorInfo.IME_ACTION_SEARCH;background=null
+   setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_SEARCH;background=null
    addTextChangedListener(object:android.text.TextWatcher{
     override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
     override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){render()}
