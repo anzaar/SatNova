@@ -125,6 +125,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   setContentView(root)
  }
  override fun state(connected:Boolean,message:String){status.text=message;status.setTextColor(if(connected)green else 0xFFB17A42.toInt())}
+ override fun signalInfo(message:String){if(prefs.getString("device_mode","tv")=="phone")status.text=message}
  override fun catalogue(channels:List<ZenChannel>){
   this.channels.clear()
   this.channels.addAll(channels.sortedBy{it.position})
