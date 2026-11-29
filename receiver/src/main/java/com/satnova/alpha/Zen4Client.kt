@@ -12,6 +12,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.ByteArrayInputStream
 import java.io.EOFException
+import java.net.URI
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.DatagramPacket
@@ -50,6 +51,8 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         fun playing(channelId: String)
         fun tuneConfirmed(channel: ZenChannel)
         fun tuneFailed(channel: ZenChannel, reason: String) { }
+        fun streamUrl(channel: ZenChannel, url: String) { }
+        fun streamFailed(channel: ZenChannel, reason: String) { }
     }
 
     private val prefs = context.getSharedPreferences("zen4_tv", Context.MODE_PRIVATE)
@@ -66,6 +69,9 @@ internal class Zen4Client(private val context: Context, private val listener: Li
     @Volatile private var connectedHost = ""
     @Volatile private var pendingTune = ""
     @Volatile private var pendingTuneAt = 0L
+    @Volatile private var pendingTuneAcked = false
+    @Volatile private var pendingStream = ""
+    @Volatile private var pendingStreamAt = 0L
     @Volatile private var current = ""
     private var lastStatePoll = 0L
     private var lastChannelPoll = 0L
@@ -202,7 +208,12 @@ internal class Zen4Client(private val context: Context, private val listener: Li
             return tuningOutcome(channel, TuneResult.DISCONNECTED)
         if (channels.none { it.id == channel.id })
             return tuningOutcome(channel, TuneResult.CHANNEL_NOT_FOUND)
+        if (current == channel.id) {
+            main.post { listener.tuneConfirmed(channel) }
+            return tuningOutcome(channel, TuneResult.SENT)
+        }
         pendingTune = channel.id
+        pendingTuneAcked = false
         pendingTuneAt = SystemClock.elapsedRealtime()
         try {
             remote.execute {
@@ -224,14 +235,80 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     }
                 } catch (e: Exception) {
                     pendingTune = ""
+                    pendingTuneAcked = false
                     main.post { listener.tuneFailed(channel, e.message ?: "Échec réseau") }
                 }
             }
         } catch (_: Exception) {
             pendingTune = ""
+            pendingTuneAcked = false
             return tuningOutcome(channel, TuneResult.SEND_FAILED)
         }
         return tuningOutcome(channel, TuneResult.SENT)
+    }
+
+    fun tune(channel: ZenChannel): Boolean = tuneDetailed(channel) == TuneResult.SENT
+
+    /** Ask the receiver's observed 1009 endpoint for a local live URL. */
+    fun requestLiveStream(channel: ZenChannel): Boolean {
+        val sock = session ?: return false
+        if (!authorized || sock.isClosed || !sock.isConnected || !active.get()) return false
+        if (channels.none { it.id == channel.id } || current != channel.id) return false
+        pendingStream = channel.id
+        pendingStreamAt = SystemClock.elapsedRealtime()
+        try {
+            remote.execute {
+                try {
+                    if (!authorized || session !== sock || sock.isClosed) {
+                        pendingStream = ""
+                        main.post { listener.streamFailed(channel, "Connexion Zen 4 interrompue") }
+                        return@execute
+                    }
+                    val payload = if (jsonMode) JSONObject().put("request", "1009")
+                        .put("array", JSONArray().put(JSONObject()
+                            .put("TvState", if (channel.radio) "1" else "0")
+                            .put("ProgramId", channel.id))).toString()
+                    else "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><Command request=\\"1009\\"><parm><TvState>" +
+                        (if (channel.radio) "1" else "0") + "</TvState><ProgramId>" + channel.id +
+                        "</ProgramId></parm></Command>"
+                    synchronized(writeLock) {
+                        if (session !== sock || sock.isClosed) throw java.io.IOException("Session interrompue")
+                        sendFrame(sock, payload)
+                    }
+                } catch (e: Exception) {
+                    pendingStream = ""
+                    main.post { listener.streamFailed(channel, e.message ?: "Échec de la demande vidéo") }
+                }
+            }
+            return true
+        } catch (_: RejectedExecutionException) {
+            pendingStream = ""
+            return false
+        }
+    }
+
+    private fun currentProgramId(items: List<JSONObject>): String? {
+        val idKeys = setOf("data", "programid", "serviceid", "channelid",
+            "currentprogramid", "currentserviceid", "currentchannelid")
+        fun scan(value: Any?, depth: Int): String? {
+            if (depth > 4 || value == null || value == JSONObject.NULL) return null
+            if (value is JSONObject) {
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val item = value.opt(key)
+                    if (key.lowercase(Locale.ROOT) in idKeys && item is String &&
+                        item.isNotBlank() && item != "null") return item.trim()
+                    scan(item, depth + 1)?.let { return it }
+                }
+            } else if (value is JSONArray) {
+                for (i in 0 until value.length()) scan(value.opt(i), depth + 1)?.let { return it }
+            } else if (value is String && value.trimStart().let { it.startsWith("{") || it.startsWith("[") }) {
+                try { scan(JSONTokener(value).nextValue(), depth + 1)?.let { return it } } catch (_: Exception) { }
+            }
+            return null
+        }
+        return items.firstNotNullOfOrNull { scan(it, 0) }
     }
 
     fun tune(channel: ZenChannel): Boolean = tuneDetailed(channel) == TuneResult.SENT
@@ -460,9 +537,20 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     lastChannelPoll = now
                 }
                 try { readReply(sock) } catch (_: SocketTimeoutException) { }
-                if (pendingTune.isNotBlank() && SystemClock.elapsedRealtime() - pendingTuneAt > 9000) {
+                if (pendingTune.isNotBlank() && SystemClock.elapsedRealtime() - pendingTuneAt > 20000) {
+                    val failedId = pendingTune
                     pendingTune = ""
-                    tell(true, "Commande envoyée, mais le Zen 4 n'a pas confirmé la nouvelle chaîne")
+                    pendingTuneAcked = false
+                    channels.firstOrNull { it.id == failedId }?.let { channel ->
+                        main.post { listener.tuneFailed(channel, "Le récepteur n'a pas renvoyé son état actuel après acceptation de la commande") }
+                    }
+                }
+                if (pendingStream.isNotBlank() && SystemClock.elapsedRealtime() - pendingStreamAt > 15000) {
+                    val failedId = pendingStream
+                    pendingStream = ""
+                    channels.firstOrNull { it.id == failedId }?.let { channel ->
+                        main.post { listener.streamFailed(channel, "Le Zen 4 n'a pas renvoyé de lien vidéo (1009)") }
+                    }
                 }
             }
         } finally {
@@ -608,14 +696,13 @@ internal class Zen4Client(private val context: Context, private val listener: Li
             }
         }
         if (kind == 3) {
-            val id = items.firstOrNull()?.let { value(it,
-                "Data", "ProgramId", "ProgramID", "ServiceID", "ServiceId",
-                "ChannelID", "ChannelId", "CurrentProgramId", "CurrentServiceId") }
+            val id = currentProgramId(items)
             if (!id.isNullOrBlank()) {
                 current = id
                 main.post { listener.playing(id) }
                 if (id == pendingTune) {
                     pendingTune = ""
+                    pendingTuneAcked = false
                     channels.firstOrNull { it.id == id }?.let { channel ->
                         main.post { listener.tuneConfirmed(channel) }
                     }
@@ -624,10 +711,41 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         }
         if (kind == 1000 && pendingTune.isNotBlank()) {
             if (status == 0) {
+                pendingTuneAcked = true
                 tell(true, "Commande acceptée · vérification de la chaîne en cours…")
             } else {
+                val failedId = pendingTune
                 pendingTune = ""
-                tell(true, "Changement refusé par le récepteur ($status)")
+                pendingTuneAcked = false
+                channels.firstOrNull { it.id == failedId }?.let { channel ->
+                    main.post { listener.tuneFailed(channel, "Commande refusée par le récepteur (code $status)") }
+                }
+            }
+        }
+        if (kind == 1009 && pendingStream.isNotBlank()) {
+            val channelId = pendingStream
+            val channel = channels.firstOrNull { it.id == channelId }
+            if (status != 0) {
+                pendingStream = ""
+                channel?.let { main.post { listener.streamFailed(it, "Flux refusé par le récepteur (code $status)") } }
+            } else if (bytes.isNotEmpty()) {
+                val text = decoded.toString(StandardCharsets.UTF_8).replace("\\\\/", "/")
+                val record = items.firstOrNull()
+                val structured = record?.optString("url", "")?.trim().orEmpty()
+                val url = if (structured.startsWith("http://", true) ||
+                    structured.startsWith("https://", true) || structured.startsWith("rtsp://", true)) structured
+                    else Regex("""(?:rtsp|https?)://[^\\s"'<>\\\\]+""", RegexOption.IGNORE_CASE)
+                        .find(text)?.value?.trimEnd(',', '}', ']')
+                if (url != null && channel != null) {
+                    val valid = try {
+                        val uri = URI(url)
+                        uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https", "rtsp") &&
+                            privateIp(uri.host.orEmpty())
+                    } catch (_: Exception) { false }
+                    pendingStream = ""
+                    if (valid) main.post { listener.streamUrl(channel, url) }
+                    else main.post { listener.streamFailed(channel, "Lien vidéo local invalide ou absent") }
+                }
             }
         }
     }
