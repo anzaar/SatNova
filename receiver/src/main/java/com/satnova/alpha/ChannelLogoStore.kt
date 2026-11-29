@@ -115,11 +115,8 @@ internal class ChannelLogoStore(context: Context, private val onIndexReady: () -
      * Normalize broadcast-quality suffixes so SD/HD/UHD variants share a logo.
      * All files stay in this application's private storage, without storage permissions. */
     private fun manualFile(channel: ZenChannel): File {
-        val normalized = Normalizer.normalize(channel.name, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
-            .replace(Regex("\\b(uhd|fhd|hd|sd|4k|hevc|h265|backup|bkp)\\b"), " ")
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
-        val key = normalized.ifEmpty { channel.id }
+        // Stable service ID keeps custom artwork attached after a local rename.
+        val key = channel.id
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(key.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 255) }
