@@ -62,7 +62,7 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
   prefs.edit().putString(labelsKey,data.toString()).apply();return key
  }
  fun rename(key:String,label:String):Boolean{
-  val v=label.trim().take(40);if(v.isBlank()||v.contains('\\n'))return false
+  val v=label.trim().take(40);if(v.isBlank()||v.contains('\n'))return false
   val data=labels();data.put(key,v);prefs.edit().putString(labelsKey,data.toString()).apply();return true
  }
  fun assign(id:String,key:String?){val data=assignments();if(key==null)data.remove(id)else data.put(id,key);prefs.edit().putString(assignmentsKey,data.toString()).apply()}
