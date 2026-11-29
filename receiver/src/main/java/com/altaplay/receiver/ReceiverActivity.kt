@@ -10,6 +10,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
@@ -45,6 +47,13 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private lateinit var countLabel:TextView
  private lateinit var search:EditText
  private val channels=mutableListOf<ZenChannel>()
+ private val renderHandler=Handler(Looper.getMainLooper())
+ private var renderQueued=false
+ private fun scheduleRender(){
+  if(renderQueued)return
+  renderQueued=true
+  renderHandler.postDelayed({renderQueued=false;render()},180L)
+ }
  private val expanded=mutableSetOf<String>()
  private var filter="ALL"
  private var pendingLogo:ZenChannel?=null
@@ -70,7 +79,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   window.statusBarColor=0xFFE9EEF1.toInt();window.navigationBarColor=0xFFE9EEF1.toInt()
   window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
   window.decorView.setBackgroundColor(bg)
-  logos=ChannelLogoStore(applicationContext){render()}
+  logos=ChannelLogoStore(applicationContext){scheduleRender()}
   buildUi()
   showDeviceModePrompt()
   client=Zen4SessionHub.attach(this,this,this)
@@ -128,7 +137,13 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   setContentView(root)
  }
  override fun state(connected:Boolean,message:String){status.text=message;status.setTextColor(if(connected)green else 0xFFB17A42.toInt())}
- override fun catalogue(channels:List<ZenChannel>){this.channels.clear();this.channels.addAll(channels.sortedBy{it.position});render()}
+ override fun catalogue(channels:List<ZenChannel>){
+  this.channels.clear()
+  this.channels.addAll(channels.sortedBy{it.position})
+  // Receiver catalogue pages can arrive in bursts. Coalesce them so the
+  // entire grid is not destroyed and rebuilt once for every network packet.
+  scheduleRender()
+ }
  override fun playing(channelId:String){
   channels.firstOrNull{it.id==channelId}?.let{c->
    status.text="القناة الحالية: ${name(c)}"
@@ -312,7 +327,11 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   logos.bind(logo,c)
   root.addView(label(name(c),18f,ink,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(7),0,dp(5))})
   previewVideo=VLCVideoLayout(this).apply{setBackgroundColor(Color.BLACK);keepScreenOn=true}
-  root.addView(previewVideo,LinearLayout.LayoutParams(-1,dp(190)))
+  val screenWidthDp=resources.displayMetrics.widthPixels/resources.displayMetrics.density
+  val screenHeightDp=resources.displayMetrics.heightPixels/resources.displayMetrics.density
+  val videoWidthDp=(screenWidthDp-56f).coerceAtLeast(240f)
+  val videoHeightDp=minOf(videoWidthDp*9f/16f,screenHeightDp*0.42f).toInt().coerceAtLeast(120)
+  root.addView(previewVideo,LinearLayout.LayoutParams(-1,dp(videoHeightDp)))
   previewStatus=label("تأكيد اختيار القناة من Zen 4…",13f,muted).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(9))}
   root.addView(previewStatus)
   root.addView(label("قنوات أخرى · اختر للمعاينة",12f,muted).apply{setPadding(0,dp(5),0,dp(4))})
@@ -348,7 +367,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private fun startVlc(url:String){
   val view=previewVideo?:return
   try{
-   val engine=LibVLC(applicationContext,arrayListOf("--network-caching=550","--live-caching=550","--no-video-title-show"))
+   val engine=LibVLC(applicationContext,arrayListOf("--network-caching=1800","--live-caching=1800","--no-video-title-show"))
    vlc=engine
    val player=MediaPlayer(engine);vlcPlayer=player
    player.attachViews(view,null,false,false)
@@ -362,7 +381,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
     }
    }}
    val media=Media(engine,Uri.parse(url))
-   media.addOption(":network-caching=550");media.addOption(":live-caching=550")
+   media.addOption(":network-caching=1800");media.addOption(":live-caching=1800")
    player.media=media;media.release();player.volume=100;player.play()
   }catch(e:Exception){previewStatus?.text="خطأ VLC: ${e.message}";closePlayer()}
   catch(e:UnsatisfiedLinkError){previewStatus?.text="مكتبة VLC غير متوافقة مع هذا الجهاز";closePlayer()}
