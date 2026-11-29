@@ -304,6 +304,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  }
  private fun openPreview(c:ZenChannel){
   closePlayer()
+  previewConfirmed=false
   pendingPreview=c;previewUrl=""
   val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(12));background=shape(0xFFF3F6F7.toInt(),0,18)}
   val logo=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
@@ -314,14 +315,15 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   root.addView(previewVideo,LinearLayout.LayoutParams(-1,dp(190)))
   previewStatus=label("تأكيد اختيار القناة من Zen 4…",13f,muted).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(9))}
   root.addView(previewStatus)
-  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  actions.addView(button("إغلاق"){previewDialog?.dismiss()},LinearLayout.LayoutParams(-1,-2))
-  root.addView(label("اضغط OK مرة أخرى من ريموت التلفاز لتأكيد القناة والانتقال إلى HDMI",12f,green,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(5))})
-  root.addView(actions)
+  root.addView(label("قنوات أخرى · اختر للمعاينة",12f,muted).apply{setPadding(0,dp(5),0,dp(4))})
   val options=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
   previewChoices=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   ordered(channels.filter{!it.radio&&it.id!=c.id}).take(40).forEach{other->previewChoices?.addView(button(name(other)){previewDialog?.dismiss();openPreview(other)},LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(6)})}
-  options.addView(previewChoices);root.addView(label("قنوات أخرى · اختر للمعاينة",12f,muted).apply{setPadding(0,dp(5),0,dp(4))});root.addView(options,LinearLayout.LayoutParams(-1,-2))
+  options.addView(previewChoices);root.addView(options,LinearLayout.LayoutParams(-1,-2))
+  root.addView(label("اضغط OK مرة أخرى من ريموت التلفاز لتأكيد القناة والانتقال إلى HDMI",12f,green,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(5))})
+  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  actions.addView(button("إغلاق"){previewDialog?.dismiss()},LinearLayout.LayoutParams(-1,-2))
+  root.addView(actions)
   previewDialog=AlertDialog.Builder(this).setView(root).create()
   previewDialog?.setOnDismissListener{closePlayer();pendingPreview=null;previewDialog=null;previewStatus=null;previewVideo=null;previewUrl="";previewChoices=null;previewConfirmed=false}
   previewDialog?.show()
@@ -400,7 +402,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   val modeButton=button("تغيير نمط الجهاز الحالي · $mode"){AlertDialog.Builder(this).setTitle("اختيار الجهاز").setItems(arrayOf("التلفاز / Android TV","الهاتف")){_,i->val m=if(i==0)"tv" else "phone";prefs.edit().putString("device_mode",m).apply();applyDeviceMode(m)}.show()}
   val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(16),dp(18),dp(10))}
   body.addView(modeButton,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
-  val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(16),dp(18),dp(10))}
   body.addView(label("التحكم عن بُعد أثناء HDMI",19f,ink,true))
   body.addView(label("فعّل خدمة إمكانية الوصول لتلقي أزرار الاتجاهات والأرقام والقنوات أثناء مشاهدة HDMI. الخدمة اختيارية وتعمل فقط بعد تسليح جلسة مؤقتة لمدة ساعتين. زر HOME وHDMI والصوت والطاقة يبقون للتلفاز.",13f,muted).apply{setPadding(0,dp(8),0,dp(12))})
   body.addView(label(if(bridge.getBoolean("service_active",false))"خدمة إمكانية الوصول: مفعّلة" else "خدمة إمكانية الوصول: غير مفعّلة",13f,green,true).apply{setPadding(0,0,0,dp(8))})
