@@ -21,5 +21,4 @@ android {
 }
 dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
-    implementation("org.videolan.android:libvlc-all:3.6.5")
 }
