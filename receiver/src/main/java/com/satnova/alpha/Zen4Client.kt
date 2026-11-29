@@ -583,8 +583,8 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     val index = channelTpKey(obj, id)
                     val encrypted = flag(value(obj, "Scramble", "Scrambled", "Encrypted", "IsScrambled"))
                     val delivery = listOfNotNull(
-                        value(obj, "TransmissionType", "DeliverySystem", "StreamType"),
-                        value(obj, "EncryptionType", "ScrambleType", "BissType")
+                        value(obj, "TransmissionType", "DeliverySystem", "StreamType", "MultiStream", "IsMultiStream"),
+                        value(obj, "EncryptionType", "ScrambleType", "BissType", "BISS", "Biss", "IsBiss")
                     ).joinToString(" ")
                     val explicitTnt = flag(value(obj, "MultiStream", "IsMultiStream", "BISS", "Biss", "IsBiss")) == true ||
                         Regex("(?i)BISS|MULTI[ _-]?STREAM").containsMatchIn(delivery)
