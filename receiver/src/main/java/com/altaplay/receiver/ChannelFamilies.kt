@@ -68,7 +68,7 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
  }
  fun assign(id:String,key:String?){val data=assignments();if(key==null)data.remove(id)else data.put(id,key);prefs.edit().putString(assignmentsKey,data.toString()).apply()}
  fun remove(id:String)=assign(id,solo)
- fun ungroup(tile:Tile){tile.members.forEach{remove(it.id)};tile.key?.takeIf{it.startsWith("custom:")}?.let{key->
+ fun ungroup(tile:Tile){tile.members.forEach{remove(it.id)};tile.key?.let{key->
   val l=labels();l.remove(key);prefs.edit().putString(labelsKey,l.toString()).apply()
  }}
  fun delete(key:String){val data=assignments();val keys=data.keys().asSequence().toList();keys.filter{data.optString(it)==key}.forEach(data::remove)
