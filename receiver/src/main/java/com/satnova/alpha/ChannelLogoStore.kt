@@ -80,8 +80,9 @@ internal object ChannelLogoSource {
             "mbc 3", "mbc3" -> listOf(community + "mbc3.png")
             "mbc 4", "mbc4" -> listOf(community + "mbc4.png")
             "mbc 5", "mbc5" -> listOf(community + "mbc5.png")
-            "medi 1", "medi 1 tv", "medi1", "medi1 tv" ->
-                listOf(community + "medi1.png")
+            "medi 1", "medi 1 tv", "medi1", "medi1 tv", "medi1 tv maroc",
+            "medi1 tv maghreb", "medi1 tv arabic" ->
+                listOf("https://raw.githubusercontent.com/picons/picons/master/build-source/logos/medi1tv.default.svg")
             else -> emptyList()
         }
         return (listOfNotNull(saved) + source).mapNotNull(::verifiedHttpLogo).distinct()
