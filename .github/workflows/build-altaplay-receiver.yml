@@ -35,10 +35,10 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run receiver tests and build APK
-        run: gradle --no-daemon --stacktrace :receiver:assembleDebug
+        run: gradle --no-daemon --stacktrace :receiver:testDebugUnitTest :receiver:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AltaPlay-Receiver-alpha
+          name: AltaPlay-Receiver-0.2.2-preview
           path: receiver/build/outputs/apk/debug/receiver-debug.apk
           if-no-files-found: error
           retention-days: 14
