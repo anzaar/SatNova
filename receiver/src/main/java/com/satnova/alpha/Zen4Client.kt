@@ -732,12 +732,12 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                 pendingStream = ""
                 channel?.let { main.post { listener.streamFailed(it, "Flux refusé par le récepteur (code $status)") } }
             } else if (bytes.isNotEmpty()) {
-                val text = decoded.toString(StandardCharsets.UTF_8).replace("\\\\/", "/")
+                val text = decoded.toString(StandardCharsets.UTF_8).replace("\\/", "/")
                 val record = items.firstOrNull()
                 val structured = record?.optString("url", "")?.trim().orEmpty()
                 val url = if (structured.startsWith("http://", true) ||
                     structured.startsWith("https://", true) || structured.startsWith("rtsp://", true)) structured
-                    else Regex("""(?:rtsp|https?)://[^\\s"'<>\\\\]+""", RegexOption.IGNORE_CASE)
+                    else Regex("""(?:rtsp|https?)://[^\s"'<>\\]+""", RegexOption.IGNORE_CASE)
                         .find(text)?.value?.trimEnd(',', '}', ']')
                 if (url != null && channel != null) {
                     val valid = try {
