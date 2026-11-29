@@ -599,7 +599,8 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                         names.firstOrNull { it.equals(wanted, ignoreCase = true) }
                             ?.let { value.opt(it) }
                     }
-                    if (nested is JSONArray || nested is JSONObject) extract(nested, depth + 1)
+                    if (nested is JSONArray || nested is JSONObject)
+                        listOf(value) + extract(nested, depth + 1)
                     else listOf(value)
                 }
                 is String -> {
