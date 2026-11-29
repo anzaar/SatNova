@@ -299,8 +299,11 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                 while (keys.hasNext()) {
                     val key = keys.next()
                     val item = value.opt(key)
-                    if (key.lowercase(Locale.ROOT) in idKeys && item is String &&
-                        item.isNotBlank() && item != "null") return item.trim()
+                    if (key.lowercase(Locale.ROOT) in idKeys &&
+                        (item is String || item is Number)) {
+                        val id = item.toString().trim()
+                        if (id.isNotBlank() && id != "null" && id != "{}") return id
+                    }
                     scan(item, depth + 1)?.let { return it }
                 }
             } else if (value is JSONArray) {
