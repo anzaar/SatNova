@@ -374,6 +374,14 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   add("إعدادات البطارية والطاقة"){try{startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}catch(_:Exception){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}}
   AlertDialog.Builder(this).setView(body).setPositiveButton("إغلاق",null).show()
  }
+ override fun onStop(){
+  closePlayer()
+  super.onStop()
+ }
+ override fun onResume(){
+  super.onResume()
+  if(previewDialog?.isShowing==true&&previewUrl.isNotBlank()&&vlcPlayer==null)startVlc(previewUrl)
+ }
  override fun onDestroy(){
   closePlayer()
   if(::logos.isInitialized)logos.close()
