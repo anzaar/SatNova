@@ -14,7 +14,7 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
  }
  private val defaults=linkedMapOf(
   "auto:alaoula" to "Al Aoula","auto:2m" to "2M","auto:arryadia" to "Arryadia",
-  "auto:beinsports" to "beIN SPORTS","auto:mbc" to "MBC","auto:natgeo" to "National Geographic",
+  "auto:beinsports" to "beIN SPORTS","auto:mbc" to "MBC","auto:medi1" to "Medi1","auto:natgeo" to "National Geographic",
   "auto:aljazeera" to "Al Jazeera","auto:alkass" to "Alkass")
  private val assignmentsKey="receiver_group_assignments_v1"
  private val labelsKey="receiver_group_labels_v1"
@@ -31,6 +31,7 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
   Regex("^(?:arryadia|arriadia|aryadia|الرياضية)(?:\\b|$)").containsMatchIn(norm(c.name))->"auto:arryadia"
   Regex("^bein\\s*sports?(?:\\b|$)").containsMatchIn(norm(c.name))->"auto:beinsports"
   Regex("^mbc\\s*\\d|^mbc\\s*(?:action|drama|max|bollywood|plus)\\b").containsMatchIn(norm(c.name))->"auto:mbc"
+  Regex("^medi\\s*1(?:\\b|$)").containsMatchIn(norm(c.name))->"auto:medi1"
   Regex("^(?:nat\\s*geo|national\\s*geographic)(?:\\b|$)").containsMatchIn(norm(c.name))->"auto:natgeo"
   Regex("^(?:al\\s*jazeera|aljazeera|الجزيرة)(?:\\b|$)").containsMatchIn(norm(c.name))->"auto:aljazeera"
   Regex("^al\\s*kass\\b|^alkass\\b").containsMatchIn(norm(c.name))->"auto:alkass"
