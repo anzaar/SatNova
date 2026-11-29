@@ -143,7 +143,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  }
  override fun tuneFailed(channel:ZenChannel,reason:String){
   status.text="تعذر تأكيد القناة · ${name(channel)}";status.setTextColor(0xFFB45D55.toInt())
-  if(pendingPreview?.id==channel.id)previewStatus?.text="تعذر تغيير القناة: $reason"
  }
  private fun name(c:ZenChannel)=prefs.getString("name_${c.id}",null)?.takeIf{it.isNotBlank()}?:c.name
  private fun ids(key:String)=prefs.getStringSet(key,emptySet())?.toMutableSet()?:mutableSetOf()
