@@ -9,13 +9,17 @@ internal object Zen4SessionHub {
  private fun onMain(action:()->Unit){if(Looper.myLooper()==Looper.getMainLooper())action() else main.post{action()}}
  private var client:Zen4Client?=null
  private val observers=linkedMapOf<Any,Zen4Client.Listener?>()
+ private fun snapshot():List<Zen4Client.Listener> = synchronized(guard){observers.values.filterNotNull()}
  private val dispatcher=object:Zen4Client.Listener{
-  private fun snapshot():List<Zen4Client.Listener> = synchronized(guard){observers.values.filterNotNull()}
   override fun state(connected:Boolean,message:String){onMain{snapshot().forEach{it.state(connected,message)}}}
   override fun catalogue(channels:List<ZenChannel>){onMain{snapshot().forEach{it.catalogue(channels)}}}
   override fun playing(channelId:String){onMain{snapshot().forEach{it.playing(channelId)}}}
   override fun tuneConfirmed(channel:ZenChannel){onMain{snapshot().forEach{it.tuneConfirmed(channel)}}}
   override fun tuneFailed(channel:ZenChannel,reason:String){onMain{snapshot().forEach{it.tuneFailed(channel,reason)}}}
+  // Stream callbacks were missing here: the receiver returned a 1009 URL,
+  // but the screen never received it, so VLC was never started on the phone.
+  override fun streamUrl(channel:ZenChannel,url:String){onMain{snapshot().forEach{it.streamUrl(channel,url)}}}
+  override fun streamFailed(channel:ZenChannel,reason:String){onMain{snapshot().forEach{it.streamFailed(channel,reason)}}}
  }
  fun attach(context:Context,owner:Any,listener:Zen4Client.Listener?=null):Zen4Client=synchronized(guard){
   val shared=client?:Zen4Client(context.applicationContext,dispatcher).also{client=it;it.start()}
