@@ -8,14 +8,10 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.media.tv.TvContract
-import android.media.tv.TvInputInfo
-import android.media.tv.TvInputManager
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -27,10 +23,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import org.videolan.libvlc.LibVLC
-import org.videolan.libvlc.Media
-import org.videolan.libvlc.MediaPlayer
-import org.videolan.libvlc.util.VLCVideoLayout
 import com.satnova.alpha.ChannelLogoStore
 import com.satnova.alpha.Zen4Client
 import com.satnova.alpha.Zen4SessionHub
@@ -60,11 +52,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  private var pendingPreview:ZenChannel?=null
  private var previewDialog:AlertDialog?=null
  private var previewStatus:TextView?=null
- private var previewVideo:VLCVideoLayout?=null
- private var vlc:LibVLC?=null
- private var vlcPlayer:MediaPlayer?=null
- private var previewUrl=""
- private var previewConfirmed=false
  private var previewChoices:LinearLayout?=null
  private val prefs by lazy{getSharedPreferences("altaplay_receiver_ui",MODE_PRIVATE)}
  private val bridge by lazy{getSharedPreferences("zen4_hdmi_bridge",MODE_PRIVATE)}
@@ -152,22 +139,11 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
  }
  override fun tuneConfirmed(channel:ZenChannel){
   status.text="تم تأكيد تغيير القناة · ${name(channel)}";status.setTextColor(green)
-  if(pendingPreview?.id==channel.id)requestPreviewStream(channel)
+  if(pendingPreview?.id==channel.id && prefs.getString("device_mode","tv")=="tv")switchToHdmi()
  }
  override fun tuneFailed(channel:ZenChannel,reason:String){
   status.text="تعذر تأكيد القناة · ${name(channel)}";status.setTextColor(0xFFB45D55.toInt())
   if(pendingPreview?.id==channel.id)previewStatus?.text="تعذر تغيير القناة: $reason"
- }
- override fun streamUrl(channel:ZenChannel,url:String){
-  if(pendingPreview?.id!=channel.id)return
-  runOnUiThread{
-   if(isFinishing||isDestroyed||pendingPreview?.id!=channel.id)return@runOnUiThread
-   previewUrl=url;startVlc(url)
-  }
- }
- override fun streamFailed(channel:ZenChannel,reason:String){
-  if(pendingPreview?.id!=channel.id)return
-  runOnUiThread{previewStatus?.text="تعذر جلب البث المباشر: $reason"}
  }
  private fun name(c:ZenChannel)=prefs.getString("name_${c.id}",null)?.takeIf{it.isNotBlank()}?:c.name
  private fun ids(key:String)=prefs.getStringSet(key,emptySet())?.toMutableSet()?:mutableSetOf()
@@ -318,93 +294,22 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   pendingLogo=null;render()
  }
  private fun openPreview(c:ZenChannel){
-  closePlayer()
-  previewConfirmed=false
-  pendingPreview=c;previewUrl=""
-  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(12));background=shape(0xFFF3F6F7.toInt(),0,18)}
-  val logo=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
-  root.addView(logo,LinearLayout.LayoutParams(dp(76),dp(58)).apply{gravity=Gravity.CENTER})
-  logos.bind(logo,c)
-  root.addView(label(name(c),18f,ink,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(7),0,dp(5))})
-  previewVideo=VLCVideoLayout(this).apply{setBackgroundColor(Color.BLACK);keepScreenOn=true}
-  val screenWidthDp=resources.displayMetrics.widthPixels/resources.displayMetrics.density
-  val screenHeightDp=resources.displayMetrics.heightPixels/resources.displayMetrics.density
-  val videoWidthDp=(screenWidthDp-56f).coerceAtLeast(240f)
-  val videoHeightDp=minOf(videoWidthDp*9f/16f,screenHeightDp*0.42f).toInt().coerceAtLeast(120)
-  root.addView(previewVideo,LinearLayout.LayoutParams(-1,dp(videoHeightDp)))
-  previewStatus=label("تأكيد اختيار القناة من Zen 4…",13f,muted).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(9))}
-  root.addView(previewStatus)
-  root.addView(label("قنوات أخرى · اختر للمعاينة",12f,muted).apply{setPadding(0,dp(5),0,dp(4))})
-  val options=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false}
-  previewChoices=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  ordered(channels.filter{!it.radio&&it.id!=c.id}).take(40).forEach{other->previewChoices?.addView(button(name(other)){previewDialog?.dismiss();openPreview(other)},LinearLayout.LayoutParams(-2,-2).apply{rightMargin=dp(6)})}
-  options.addView(previewChoices);root.addView(options,LinearLayout.LayoutParams(-1,-2))
-  root.addView(label("اضغط OK مرة أخرى من ريموت التلفاز لتأكيد القناة والانتقال إلى HDMI",12f,green,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(9),0,dp(5))})
-  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  actions.addView(button("إغلاق"){previewDialog?.dismiss()},LinearLayout.LayoutParams(-1,-2))
-  root.addView(actions)
-  previewDialog=AlertDialog.Builder(this).setView(root).create()
-  previewDialog?.setOnKeyListener{_,keyCode,event->
-   if(event.action==android.view.KeyEvent.ACTION_DOWN&&keyCode in listOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER,android.view.KeyEvent.KEYCODE_ENTER,android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)){
-    if(!previewConfirmed){previewConfirmed=true;switchToHdmi()};true
-   }else false
-  }
-  previewDialog?.setOnDismissListener{closePlayer();pendingPreview=null;previewDialog=null;previewStatus=null;previewVideo=null;previewUrl="";previewChoices=null;previewConfirmed=false}
-  previewDialog?.show()
-  val result=client.tuneDetailed(c)
-  when(result){
-   Zen4Client.TuneResult.SENT->previewStatus?.text=if(channels.any{it.id==c.id})"أُرسلت commande · انتظار تأكيد Zen 4…" else "في انتظار الاتصال بالريسيفر…"
-   Zen4Client.TuneResult.DISCONNECTED->previewStatus?.text="الريسيفر غير متصل بالشبكة"
-   Zen4Client.TuneResult.CHANNEL_NOT_FOUND->previewStatus?.text="القناة غير موجودة في كتالوج الريسيفر"
-   Zen4Client.TuneResult.SEND_FAILED->previewStatus?.text="فشل إرسال أمر تغيير القناة"
-  }
- }
- private fun requestPreviewStream(c:ZenChannel){
-  if(pendingPreview?.id!=c.id||previewUrl.isNotBlank())return
-  previewStatus?.text="القناة تأكدت · طلب رابط البث المباشر…"
-  if(!client.requestLiveStream(c))previewStatus?.text="تعذر طلب البث. تأكد أن Zen 4 متصل وأن القناة هي الحالية."
- }
- private fun startVlc(url:String){
-  val view=previewVideo?:return
-  try{
-   val engine=LibVLC(applicationContext,arrayListOf("--network-caching=1800","--live-caching=1800","--no-video-title-show"))
-   vlc=engine
-   val player=MediaPlayer(engine);vlcPlayer=player
-   player.attachViews(view,null,false,false)
-   player.setEventListener{event->runOnUiThread{
-    previewStatus?.text=when(event.type){
-     MediaPlayer.Event.Playing->"LIVE · الصورة والصوت قيد التشغيل"
-     MediaPlayer.Event.Buffering->"تحميل البث المباشر… ${event.buffering.toInt()}%"
-     MediaPlayer.Event.EncounteredError->"تعذر تشغيل الفيديو أو الصوت. جرّب إعادة المحاولة."
-     MediaPlayer.Event.EndReached->"انتهى البث من الريسيفر"
-     else->previewStatus?.text?.toString().orEmpty()
+  pendingPreview=c
+  val message=if(prefs.getString("device_mode","tv")=="phone")
+   "سيتم إرسال أمر تغيير القناة إلى جهاز Zen 4. الهاتف لا يشغّل الفيديو؛ يعرض معلومات الريسيفر فقط."
+  else
+   "سيتم إرسال أمر تغيير القناة إلى Zen 4. بعد تأكيد الريسيفر سينتقل التلفاز إلى مدخل HDMI المتصل."
+  AlertDialog.Builder(this).setTitle(name(c)).setMessage(message)
+   .setPositiveButton("تغيير القناة"){_,_->
+    status.text="إرسال أمر تغيير القناة: ${name(c)}…"
+    when(client.tuneDetailed(c)){
+     Zen4Client.TuneResult.SENT->status.text="تم إرسال الأمر · في انتظار تأكيد Zen 4…"
+     Zen4Client.TuneResult.DISCONNECTED->status.text="الريسيفر غير متصل بالشبكة"
+     Zen4Client.TuneResult.CHANNEL_NOT_FOUND->status.text="القناة غير موجودة في كتالوج الريسيفر"
+     Zen4Client.TuneResult.SEND_FAILED->status.text="فشل إرسال أمر تغيير القناة"
     }
-   }}
-   val media=Media(engine,Uri.parse(url))
-   media.addOption(":network-caching=1800");media.addOption(":live-caching=1800")
-   player.media=media;media.release();player.volume=100;player.play()
-  }catch(e:Exception){previewStatus?.text="خطأ VLC: ${e.message}";closePlayer()}
-  catch(e:UnsatisfiedLinkError){previewStatus?.text="مكتبة VLC غير متوافقة مع هذا الجهاز";closePlayer()}
- }
- private fun closePlayer(){
-  try{vlcPlayer?.setEventListener(null)}catch(_:Exception){}
-  try{vlcPlayer?.stop()}catch(_:Exception){}
-  try{vlcPlayer?.detachViews()}catch(_:Exception){}
-  try{vlcPlayer?.release()}catch(_:Exception){}
-  try{vlc?.release()}catch(_:Exception){}
-  vlcPlayer=null;vlc=null
- }
- private fun switchToHdmi(){
-  // This passthrough switch is available only when the controller runs on the TV itself.
-  val handled=try{
-   val manager=getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
-   val inputs=manager?.tvInputList?.filter{it.type==TvInputInfo.TYPE_HDMI}?:emptyList()
-   val connected=inputs.filter{try{manager?.getInputState(it.id)==TvInputManager.INPUT_STATE_CONNECTED}catch(_:Exception){false}}
-   val hdmi1=inputs.firstOrNull{it.loadLabel(this).toString().replace(Regex("\\s+"),"").equals("HDMI1",true)||it.id.contains("HDMI1",true)||it.id.contains("HDMI_1",true)}
-   val target=if(connected.size==1)connected.first() else hdmi1
-   if(target!=null){val intent=Intent(Intent.ACTION_VIEW,TvContract.buildChannelUriForPassthroughInput(target.id));if(intent.resolveActivity(packageManager)!=null){startActivity(intent);true}else false}else false
-  }catch(_:Exception){false}
-  if(!handled)AlertDialog.Builder(this).setTitle("الانتقال إلى HDMI").setMessage("المعاينة تمت داخل التطبيق. جهاز التحكم الحالي لا يتيح تبديل مدخل HDMI عن بُعد من هذا الهاتف. استعمل زر SOURCE / INPUT في التلفاز واختر HDMI 1.").setPositiveButton("حسناً",null).show()
+   }.setNegativeButton("إلغاء"){_,_->pendingPreview=null}
+   .setOnDismissListener{if(pendingPreview?.id==c.id)pendingPreview=null}.show()
  }
  private fun showDeviceModePrompt(){
   if(prefs.getString("device_mode",null)!=null){applyDeviceMode(prefs.getString("device_mode","tv")!!);return}
@@ -445,7 +350,6 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   if(previewDialog?.isShowing==true&&previewUrl.isNotBlank()&&vlcPlayer==null)startVlc(previewUrl)
  }
  override fun onDestroy(){
-  closePlayer()
   if(::logos.isInitialized)logos.close()
   Zen4SessionHub.detach(this)
   super.onDestroy()
