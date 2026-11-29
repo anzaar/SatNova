@@ -74,3 +74,15 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
  fun customKeys()=labels().keys().asSequence().toList().map{it to nameOf(it)}
  fun keysFor(channels:List<ZenChannel>)=tiles(channels).mapNotNull{it.key to it.label}.distinct()
 }
+
+internal object ChannelDescription {
+ private fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
+  .lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+")," ").trim()
+ fun tnt(c:ZenChannel):Boolean{
+  if(c.radio||c.frequencyMhz!=11180)return false
+  val n=norm(c.name)
+  return listOf("al aoula","alaoula","aloula","al oula","2m","arryadia","arriadia","aryadia",
+   "athaqafia","atthaqafia","assadissa","aflam","tamazight","al maghribia","medi1","medi 1","laayoune",
+   "الاولى","الرياضية","الثقافية").any{n==it||n.startsWith("$it ")}
+ }
+}
