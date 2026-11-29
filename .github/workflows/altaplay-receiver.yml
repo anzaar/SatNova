@@ -7,6 +7,7 @@ on:
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - '.github/workflows/altaplay-receiver.yml'
+      - '.github/preview-debug.keystore.b64'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +21,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Prepare stable preview signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/preview-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
       - name: Prepare Android SDK
         shell: bash
         run: |
@@ -38,7 +46,7 @@ jobs:
         run: gradle --no-daemon --stacktrace :receiver:testDebugUnitTest :receiver:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AltaPlay-Receiver-0.2.2-preview
+          name: AltaPlay-Receiver-0.2.3-preview
           path: receiver/build/outputs/apk/debug/receiver-debug.apk
           if-no-files-found: error
           retention-days: 14
