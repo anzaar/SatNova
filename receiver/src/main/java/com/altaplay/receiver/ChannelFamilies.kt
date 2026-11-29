@@ -73,7 +73,7 @@ internal class ChannelFamilies(private val prefs: SharedPreferences) {
  fun delete(key:String){val data=assignments();val keys=data.keys().asSequence().toList();keys.filter{data.optString(it)==key}.forEach(data::remove)
   val l=labels();l.remove(key);prefs.edit().putString(assignmentsKey,data.toString()).putString(labelsKey,l.toString()).apply()}
  fun customKeys()=labels().keys().asSequence().toList().map{it to nameOf(it)}
- fun keysFor(channels:List<ZenChannel>)=tiles(channels).mapNotNull{it.key to it.label}.distinct()
+ fun keysFor(channels:List<ZenChannel>)=tiles(channels).mapNotNull{tile->tile.key?.let{it to tile.label}}.distinct()
 }
 
 internal object ChannelDescription {
