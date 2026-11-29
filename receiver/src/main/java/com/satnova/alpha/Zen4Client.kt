@@ -288,22 +288,27 @@ internal class Zen4Client(private val context: Context, private val listener: Li
     }
 
     private fun currentProgramId(items: List<JSONObject>): String? {
-        val idKeys = setOf("data", "programid", "serviceid", "channelid",
-            "currentprogramid", "currentserviceid", "currentchannelid")
+        val preferredKeys = listOf("programid", "serviceid", "channelid",
+            "currentprogramid", "currentserviceid", "currentchannelid", "data")
         fun scan(value: Any?, depth: Int): String? {
             if (depth > 4 || value == null || value == JSONObject.NULL) return null
             if (value is JSONObject) {
-                val keys = value.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val item = value.opt(key)
-                    if (key.lowercase(Locale.ROOT) in idKeys &&
-                        (item is String || item is Number)) {
-                        val id = item.toString().trim()
-                        if (id.isNotBlank() && id != "null" && id != "{}") return id
+                for (wanted in preferredKeys) {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (key.equals(wanted, ignoreCase = true)) {
+                            val item = value.opt(key)
+                            if (item is String || item is Number) {
+                                val id = item.toString().trim()
+                                if (id.isNotBlank() && id != "null" && id != "{}") return id
+                            }
+                            scan(item, depth + 1)?.let { return it }
+                        }
                     }
-                    scan(item, depth + 1)?.let { return it }
                 }
+                val keys = value.keys()
+                while (keys.hasNext()) scan(value.opt(keys.next()), depth + 1)?.let { return it }
             } else if (value is JSONArray) {
                 for (i in 0 until value.length()) scan(value.opt(i), depth + 1)?.let { return it }
             } else if (value is String && value.trimStart().let { it.startsWith("{") || it.startsWith("[") }) {
