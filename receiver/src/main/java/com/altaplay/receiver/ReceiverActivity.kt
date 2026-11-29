@@ -125,7 +125,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   val fav=setOfIds("favs");val tnt=setOfIds("tnt")
   val q=if(::search.isInitialized)search.text.toString().trim().lowercase(Locale.ROOT) else ""
   val visible=ordered(channels).filter{c->
-   when(filter){"FAV"->c.id in fav;"TNT"->c.id in tnt;"RADIO"->c.radio;else->true} &&
+   when(filter){"FAV"->c.id in fav;"TNT"->c.tnt||c.id in tnt;"RADIO"->c.radio;else->true} &&
     (q.isBlank()||name(c).lowercase(Locale.ROOT).contains(q))
   }
   countLabel.text=when(filter){"FAV"->"المفضلة · ${visible.size}";"TNT"->"مجموعة TNT · ${visible.size}";"RADIO"->"الإذاعات · ${visible.size}";else->"القنوات المستلمة فعلياً · ${visible.size}"}
@@ -150,7 +150,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   val col=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(11),0,dp(4),0)}
   col.addView(label(name(c),15f,ink,true))
   val tags=mutableListOf<String>();if(c.radio)tags.add("RADIO");c.definition?.let(tags::add)
-  if(c.encrypted==true)tags.add("CRYPTÉ");if(c.id in tntIds())tags.add("TNT");if(c.id in favIds())tags.add("★")
+  if(c.encrypted==true)tags.add("CRYPTÉ");if(c.tnt||c.id in tntIds())tags.add("TNT");if(c.id in favIds())tags.add("★")
   col.addView(label(tags.joinToString(" · ").ifBlank{"Chaîne TV"},11f,muted))
   row.addView(col,LinearLayout.LayoutParams(0,-2,1f));row.addView(label("›",24f,muted))
   return row.apply{layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)}}
@@ -162,7 +162,7 @@ class ReceiverActivity : Activity(), Zen4Client.Listener {
   val logo=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setPadding(dp(8),dp(8),dp(8),dp(8));background=shape(0xFFF1F4F6.toInt(),0xFFDCE4E8.toInt(),18)}
   body.addView(logo,LinearLayout.LayoutParams(dp(142),dp(112)));logos.bind(logo,c)
   body.addView(label(name(c),19f,ink,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(10),0,dp(5))})
-  val info=listOfNotNull(if(c.radio)"Radio" else "Télévision",c.definition,c.frequencyMhz?.let{"$it MHz"},if(c.encrypted==true)"Cryptée" else null,if(c.id in tntIds())"TNT" else null).joinToString(" · ")
+  val info=listOfNotNull(if(c.radio)"Radio" else "Télévision",c.definition,c.frequencyMhz?.let{"$it MHz"},if(c.encrypted==true)"Cryptée" else null,if(c.tnt||c.id in tntIds())"TNT" else null).joinToString(" · ")
   body.addView(label(info,12f,muted).apply{gravity=Gravity.CENTER})
   val dialog=AlertDialog.Builder(this).setView(body).create()
   val actions=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),0,dp(16),dp(14))}
