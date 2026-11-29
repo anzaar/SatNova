@@ -580,14 +580,39 @@ internal class Zen4Client(private val context: Context, private val listener: Li
     }
 
     private fun rows(text: String): List<JSONObject> = try {
-        when (val obj = JSONTokener(text).nextValue()) {
-            is JSONArray -> (0 until obj.length()).mapNotNull(obj::optJSONObject)
-            is JSONObject -> {
-                val arr = obj.optJSONArray("array") ?: obj.optJSONArray("Array")
-                if (arr == null) listOf(obj) else (0 until arr.length()).mapNotNull(arr::optJSONObject)
+        val root = JSONTokener(text).nextValue()
+        fun extract(value: Any?, depth: Int = 0): List<JSONObject> {
+            if (depth > 5 || value == null || value == JSONObject.NULL) return emptyList()
+            return when (value) {
+                is JSONArray -> (0 until value.length()).flatMap { index ->
+                    val item = value.opt(index)
+                    if (item is JSONObject || item is JSONArray) extract(item, depth + 1)
+                    else emptyList()
+                }
+                is JSONObject -> {
+                    // G-MScreen firmware variants wrap the same channel page in
+                    // array, data, channels, items or result. Accept these
+                    // envelopes without treating metadata objects as channels.
+                    val keys = listOf("array", "data", "channels", "items", "result", "records")
+                    val names = value.keys().asSequence().toList()
+                    val nested = keys.firstNotNullOfOrNull { wanted ->
+                        names.firstOrNull { it.equals(wanted, ignoreCase = true) }
+                            ?.let { value.opt(it) }
+                    }
+                    if (nested is JSONArray || nested is JSONObject) extract(nested, depth + 1)
+                    else listOf(value)
+                }
+                is String -> {
+                    val raw = value.trim()
+                    if (raw.startsWith("{") || raw.startsWith("[")) {
+                        try { extract(JSONTokener(raw).nextValue(), depth + 1) }
+                        catch (_: Exception) { emptyList() }
+                    } else emptyList()
+                }
+                else -> emptyList()
             }
-            else -> emptyList()
         }
+        extract(root)
     } catch (_: Exception) { emptyList() }
 
     private fun value(obj: JSONObject, vararg names: String): String? =
