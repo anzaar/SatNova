@@ -9,7 +9,7 @@ import android.media.tv.TvInputManager
 /** Reuses the Android TV HDMI passthrough route already proven in SatNova TV Home. */
 object HdmiInputController {
     private const val PREFS = "altaplay_receiver_setup"
-    private const constInputKey = "selected_hdmi_input_id"
+    private const val INPUT_KEY = "selected_hdmi_input_id"
 
     fun inputs(context: Context): List<TvInputInfo> {
         val manager = context.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
@@ -19,7 +19,7 @@ object HdmiInputController {
 
     fun openSavedInput(context: Context): Boolean {
         val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(constInputKey, null) ?: return false
+            .getString(INPUT_KEY, null) ?: return false
         val input = inputs(context).firstOrNull { it.id == id } ?: return false
         return try {
             val uri = TvContract.buildChannelUriForPassthroughInput(input.id)
