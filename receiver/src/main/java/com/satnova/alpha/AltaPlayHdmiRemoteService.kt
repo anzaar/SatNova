@@ -19,6 +19,7 @@ class AltaPlayHdmiRemoteService : AccessibilityService() {
     private val setup by lazy { getSharedPreferences("altaplay_receiver_setup", Context.MODE_PRIVATE) }
     private var currentPackage = ""
     private val swallowed = mutableSetOf<Int>()
+    private var textKeyConsumed = false
 
     private fun approvedViewer(pkg: String): Boolean {
         if (pkg.isBlank() || pkg == packageName) return false
@@ -127,13 +128,23 @@ class AltaPlayHdmiRemoteService : AccessibilityService() {
                 KeyEvent.KEYCODE_APP_SWITCH
             )) return false
 
-        if (event.keyCode == KeyEvent.KEYCODE_TV_TELETEXT && approvedViewer(currentPackage)) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+        // TEXT is a dedicated HDMI shortcut. It works from AltaPlay Receiver's
+        // own screen and from the confirmed HDMI viewer, but not inside unrelated apps.
+        if (event.keyCode == KeyEvent.KEYCODE_TV_TELETEXT &&
+            (currentPackage == packageName || approvedViewer(currentPackage))) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount > 0) return textKeyConsumed
                 val opened = HdmiInputController.openSavedInput(this)
+                textKeyConsumed = opened
                 if (opened) startConnectionService()
                 return opened
             }
-            return true
+            if (event.action == KeyEvent.ACTION_UP) {
+                val consumed = textKeyConsumed
+                textKeyConsumed = false
+                return consumed
+            }
+            return false
         }
 
         val mapped = mapKey(event.keyCode) ?: return false
