@@ -6,17 +6,14 @@ android {
     namespace = "com.altaplay.receiver"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.altaplay.receiver"
+        // v0.5.12's working HDMI bridge package is retained internally because
+        // the Vestel firmware appears to apply package-specific Accessibility policy.
+        // The user-facing app label and AltaPlay branding remain unchanged.
+        applicationId = "com.satnova.tvhome.tvbridge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.3.0-preview"
-    }
-    buildTypes {
-        getByName("debug") {
-            // Install beside earlier builds even when their signing certificate differs.
-            applicationIdSuffix = ".preview"
-        }
+        versionCode = 19
+        versionName = "0.3.1-preview"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
