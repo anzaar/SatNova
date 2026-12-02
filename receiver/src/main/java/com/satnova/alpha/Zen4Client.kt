@@ -167,14 +167,14 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     if (connectedOnce) continue
                     tell(false, lastError?.let { "Zen 4 non connecté · $it" }
                         ?: "Zen 4 introuvable · vérifiez le Wi-Fi ou saisissez l'IP")
-                    Thread.sleep(4500)
+                    Thread.sleep(15000)
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
                     break
                 } catch (e: Exception) {
                     tell(false, "Recherche Zen 4 interrompue · " +
                         e.javaClass.simpleName)
-                    try { Thread.sleep(4500) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(15000) } catch (_: InterruptedException) { break }
                 }
             }
         }
@@ -445,7 +445,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
     /** Bounded TCP discovery, followed by an authenticated login in start(). */
     private fun findOnLan(): List<String> {
         val hosts = linkedSetOf<String>()
-        for (prefix in lanPrefixes().take(2)) {
+        for (prefix in lanPrefixes()) {
             if (!active.get()) break
             val jobs = (1..254).map { number -> discovery.submit<String?> {
                 val host = "${prefix}.${number}"

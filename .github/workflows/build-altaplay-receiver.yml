@@ -56,7 +56,7 @@ jobs:
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: AltaPlay-Receiver-0.2.4-preview
+          name: AltaPlay-Receiver-0.3.0-preview
           path: receiver/build/outputs/apk/debug/receiver-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -72,15 +72,15 @@ jobs:
             echo "Skipping stale preview publication"
             exit 0
           fi
-          cp receiver/build/outputs/apk/debug/receiver-debug.apk AltaPlay-Receiver-0.2.4-preview.apk
-          TAG="altaplay-receiver-0.2.4-preview"
+          cp receiver/build/outputs/apk/debug/receiver-debug.apk AltaPlay-Receiver-0.3.0-preview.apk
+          TAG="altaplay-receiver-0.3.0-preview"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease \
-              --title "AltaPlay Receiver 0.2.4 Preview" \
+              --title "AltaPlay Receiver 0.3.0 Preview" \
               --target "$GITHUB_SHA" \
               --notes "Preview build for Android 14+ testing. Installs alongside the earlier com.altaplay.receiver package as com.altaplay.receiver.preview. Stable debug signing is used for repeatable preview updates. HDMI/CEC and receiver signal behavior still require device testing."
           else
             gh release edit "$TAG" --target "$GITHUB_SHA"
           fi
-          gh release upload "$TAG" AltaPlay-Receiver-0.2.4-preview.apk --clobber
-          echo "Direct APK URL: https://github.com/${GH_REPO}/releases/download/$TAG/AltaPlay-Receiver-0.2.4-preview.apk"
+          gh release upload "$TAG" AltaPlay-Receiver-0.3.0-preview.apk --clobber
+          echo "Direct APK URL: https://github.com/${GH_REPO}/releases/download/$TAG/AltaPlay-Receiver-0.3.0-preview.apk"

@@ -32,6 +32,7 @@ internal object Zen4SessionHub {
   client?.stop()
   Zen4Client(context.applicationContext,dispatcher).also{client=it;it.start()}
  }
+ fun setHost(host:String):Boolean=synchronized(guard){client?.setHost(host)==true}
  fun sendRemoteKey(key:Int):Boolean=synchronized(guard){client?.sendRemoteKey(key)==true}
  fun detach(owner:Any){synchronized(guard){observers.remove(owner);if(observers.isEmpty()){client?.stop();client=null}}}
 }

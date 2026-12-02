@@ -9,8 +9,8 @@ android {
         applicationId = "com.altaplay.receiver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.2.4-preview"
+        versionCode = 7
+        versionName = "0.3.0-preview"
     }
     buildTypes {
         getByName("debug") {
