@@ -11,7 +11,7 @@ import com.altaplay.receiver.HdmiInputController
 
 /**
  * AltaPlay adaptation of the proven SatNova TV Home v0.5.12 HDMI bridge.
- * Key filtering is limited to an explicitly armed, time-limited HDMI session.
+ * Key forwarding is active only while the configured HDMI viewer is on screen; there is no timer.
  * HOME, TV input/source, volume, mute, power and Settings remain TV-controlled.
  */
 class AltaPlayHdmiRemoteService : AccessibilityService() {
@@ -34,16 +34,8 @@ class AltaPlayHdmiRemoteService : AccessibilityService() {
         return pkg in known || pkg == prefs.getString("confirmed_hdmi_package", "")
     }
 
-    private fun armValid(): Boolean {
-        if (!setup.getBoolean("setup_complete", false) || !prefs.getBoolean("armed", false)) return false
-        val since = prefs.getLong("armed_since", 0L)
-        if (since <= 0L || System.currentTimeMillis() - since !in 0L..7_200_000L) {
-            prefs.edit().putBoolean("armed", false).putBoolean("hdmi_seen", false).apply()
-            swallowed.clear()
-            return false
-        }
-        return true
-    }
+    private fun armValid(): Boolean =
+        setup.getBoolean("setup_complete", false) && prefs.getBoolean("armed", false)
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -63,18 +55,10 @@ class AltaPlayHdmiRemoteService : AccessibilityService() {
 
         // Arm automatically whenever Android reports the configured HDMI viewer,
         // regardless of whether the user entered it through AltaPlay, another
-        // launcher, or the TV's native SOURCE menu. Start a fresh bounded session.
+        // launcher, or the TV's native SOURCE menu. No timeout is used:
+        // forwarding follows the foreground HDMI viewer and stops when it leaves.
         if (approvedViewer(pkg)) {
-            val since = prefs.getLong("armed_since", 0L)
-            val stillValid = prefs.getBoolean("armed", false) &&
-                since > 0L && System.currentTimeMillis() - since in 0L..7_200_000L
-            if (!stillValid) {
-                prefs.edit()
-                    .putBoolean("armed", true)
-                    .putLong("armed_since", System.currentTimeMillis())
-                    .apply()
-            }
-            prefs.edit().putBoolean("hdmi_seen", true)
+            prefs.edit().putBoolean("armed", true).putBoolean("hdmi_seen", true)
                 .putString("observed_viewer_package", pkg).apply()
             return
         }
