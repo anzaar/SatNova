@@ -27,7 +27,11 @@ class LauncherActivity : Activity() {
             return
         }
         startConnectionService()
-        getSharedPreferences("zen4_hdmi_bridge", MODE_PRIVATE).edit().putBoolean("armed", true).apply()
+        getSharedPreferences("zen4_hdmi_bridge", MODE_PRIVATE).edit()
+            .putBoolean("armed", true)
+            .putBoolean("hdmi_seen", false)
+            .putLong("armed_since", System.currentTimeMillis())
+            .apply()
         if (!HdmiInputController.openSavedInput(this)) {
             prefs.edit().putBoolean("setup_complete", false).apply()
             Toast.makeText(this, "يرجى إعادة اختيار مدخل HDMI", Toast.LENGTH_LONG).show()
