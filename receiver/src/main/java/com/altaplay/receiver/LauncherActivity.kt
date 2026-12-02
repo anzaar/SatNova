@@ -30,7 +30,6 @@ class LauncherActivity : Activity() {
         getSharedPreferences("zen4_hdmi_bridge", MODE_PRIVATE).edit()
             .putBoolean("armed", true)
             .putBoolean("hdmi_seen", false)
-            .putLong("armed_since", System.currentTimeMillis())
             .apply()
         if (!HdmiInputController.openSavedInput(this)) {
             prefs.edit().putBoolean("setup_complete", false).apply()
