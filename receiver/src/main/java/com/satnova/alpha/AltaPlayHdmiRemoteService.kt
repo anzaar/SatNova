@@ -57,9 +57,30 @@ class AltaPlayHdmiRemoteService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event?.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         val pkg = event.packageName?.toString().orEmpty()
-        if (pkg.isBlank() || !armValid()) return
+        if (pkg.isBlank() || !setup.getBoolean("setup_complete", false)) return
 
         currentPackage = pkg
+
+        // Arm automatically whenever Android reports the configured HDMI viewer,
+        // regardless of whether the user entered it through AltaPlay, another
+        // launcher, or the TV's native SOURCE menu. Start a fresh bounded session.
+        if (approvedViewer(pkg)) {
+            val since = prefs.getLong("armed_since", 0L)
+            val stillValid = prefs.getBoolean("armed", false) &&
+                since > 0L && System.currentTimeMillis() - since in 0L..7_200_000L
+            if (!stillValid) {
+                prefs.edit()
+                    .putBoolean("armed", true)
+                    .putLong("armed_since", System.currentTimeMillis())
+                    .apply()
+            }
+            prefs.edit().putBoolean("hdmi_seen", true)
+                .putString("observed_viewer_package", pkg).apply()
+            return
+        }
+
+        if (!armValid()) return
+
         if (pkg == packageName) {
             // Returning from a verified HDMI viewer ends the forwarding session.
             if (prefs.getBoolean("hdmi_seen", false)) {
