@@ -165,7 +165,6 @@ internal class SetupActivity : Activity(), Zen4Client.Listener {
         bridgePrefs.edit()
             .putBoolean("armed", true)
             .putBoolean("hdmi_seen", false)
-            .putLong("armed_since", System.currentTimeMillis())
             .apply()
         startConnectionService()
         if (!HdmiInputController.openSavedInput(this)) {
