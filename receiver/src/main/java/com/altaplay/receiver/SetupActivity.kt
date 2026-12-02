@@ -162,7 +162,11 @@ internal class SetupActivity : Activity(), Zen4Client.Listener {
             return
         }
         setupPrefs.edit().putBoolean("setup_complete", true).apply()
-        bridgePrefs.edit().putBoolean("armed", true).putBoolean("hdmi_seen", false).apply()
+        bridgePrefs.edit()
+            .putBoolean("armed", true)
+            .putBoolean("hdmi_seen", false)
+            .putLong("armed_since", System.currentTimeMillis())
+            .apply()
         startConnectionService()
         if (!HdmiInputController.openSavedInput(this)) {
             Toast.makeText(this, "تعذر فتح مدخل HDMI المحدد. أعد اختيار المدخل.", Toast.LENGTH_LONG).show()
