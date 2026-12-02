@@ -1,9 +1,11 @@
 package com.altaplay.receiver
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import com.satnova.alpha.AltaPlayConnectionService
 
@@ -17,6 +19,13 @@ class LauncherActivity : Activity() {
             finish()
             return
         }
+        if (!accessibilityEnabled()) {
+            Toast.makeText(this, "فعّل خدمة AltaPlay Receiver HDMI لاستعمال ريموت Zen 4", Toast.LENGTH_LONG).show()
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            finish()
+            return
+        }
         startConnectionService()
         getSharedPreferences("zen4_hdmi_bridge", MODE_PRIVATE).edit().putBoolean("armed", true).apply()
         if (!HdmiInputController.openSavedInput(this)) {
@@ -27,10 +36,18 @@ class LauncherActivity : Activity() {
         finish()
     }
 
+    private fun accessibilityEnabled(): Boolean {
+        val expected = ComponentName(this, com.satnova.alpha.AltaPlayHdmiRemoteService::class.java)
+        val enabled = Settings.Secure.getString(contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled.split(':').any {
+            it.equals(expected.flattenToString(), true) || it.equals(expected.flattenToShortString(), true)
+        }
+    }
+
     private fun startConnectionService() {
         val intent = Intent(this, AltaPlayConnectionService::class.java)
-        try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-        } catch (_: Exception) { }
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent) }
+        catch (_: Exception) { }
     }
 }

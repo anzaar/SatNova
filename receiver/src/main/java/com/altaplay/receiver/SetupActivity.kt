@@ -21,7 +21,7 @@ import com.satnova.alpha.Zen4Client
 import com.satnova.alpha.Zen4SessionHub
 
 /** One-time guided setup. The normal launcher stays invisible after setup. */
-class SetupActivity : Activity(), Zen4Client.Listener {
+internal class SetupActivity : Activity(), Zen4Client.Listener {
     private enum class Stage { SEARCH, HDMI, ACCESSIBILITY }
     private var stage = Stage.SEARCH
     private lateinit var root: LinearLayout
@@ -42,10 +42,10 @@ class SetupActivity : Activity(), Zen4Client.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildShell()
+        status.text = "يجري البحث عن Zen 4 في الشبكات المحلية…"
         startConnectionService()
         Zen4SessionHub.attach(this, this, this)
         attached = true
-        status.text = "يجري البحث عن Zen 4 في الشبكات المحلية…"
         main.postDelayed(timeout, 20000L)
     }
 
@@ -138,6 +138,7 @@ class SetupActivity : Activity(), Zen4Client.Listener {
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         addAction("تحقق من تفعيل الخدمة") { finishSetupIfReady() }
+        if (accessibilityEnabled()) finishSetupIfReady()
     }
 
     override fun onResume() {
