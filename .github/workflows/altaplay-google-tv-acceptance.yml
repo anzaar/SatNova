@@ -7,6 +7,13 @@ on:
       - 'receiver/**'
       - 'tools/altaplay-test-lab/**'
       - '.github/workflows/altaplay-google-tv-acceptance.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'receiver/**'
+      - 'tools/altaplay-test-lab/**'
+      - '.github/workflows/altaplay-google-tv-acceptance.yml'
   workflow_dispatch:
 
 permissions:
