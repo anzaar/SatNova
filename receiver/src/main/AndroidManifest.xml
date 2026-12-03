@@ -17,7 +17,7 @@
   <activity android:name=".SetupActivity" android:exported="false"/>
   <activity android:name=".ReceiverActivity" android:exported="false"/>
   <service android:name="com.satnova.alpha.AltaPlayConnectionService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice"/>
-  <service android:name="com.satnova.alpha.AltaPlayHdmiRemoteService" android:label="AltaPlay Receiver HDMI" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+  <service android:name="com.satnova.alpha.Zen4HdmiRemoteService" android:label="AltaPlay Receiver HDMI" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
    <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
    <meta-data android:name="android.accessibilityservice" android:resource="@xml/altaplay_hdmi_remote_service"/>
   </service>
