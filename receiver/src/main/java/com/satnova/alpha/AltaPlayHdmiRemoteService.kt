@@ -14,7 +14,7 @@ import com.altaplay.receiver.HdmiInputController
  * Key forwarding is active only while the configured HDMI viewer is on screen; there is no timer.
  * HOME, TV input/source, volume, mute, power and Settings remain TV-controlled.
  */
-class AltaPlayHdmiRemoteService : AccessibilityService() {
+open class AltaPlayHdmiRemoteService : AccessibilityService() {
     private val prefs by lazy { getSharedPreferences("zen4_hdmi_bridge", Context.MODE_PRIVATE) }
     private val setup by lazy { getSharedPreferences("altaplay_receiver_setup", Context.MODE_PRIVATE) }
     private var currentPackage = ""
@@ -185,3 +185,6 @@ class AltaPlayHdmiRemoteService : AccessibilityService() {
         super.onDestroy()
     }
 }
+
+/** Compatibility component name retained from the proven v0.5.12 HDMI bridge. */
+class Zen4HdmiRemoteService : AltaPlayHdmiRemoteService()
