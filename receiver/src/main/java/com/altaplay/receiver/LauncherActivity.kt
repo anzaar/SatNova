@@ -40,7 +40,7 @@ class LauncherActivity : Activity() {
     }
 
     private fun accessibilityEnabled(): Boolean {
-        val expected = ComponentName(this, com.satnova.alpha.AltaPlayHdmiRemoteService::class.java)
+        val expected = ComponentName(this, com.satnova.alpha.Zen4HdmiRemoteService::class.java)
         val enabled = Settings.Secure.getString(contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         return enabled.split(':').any {
