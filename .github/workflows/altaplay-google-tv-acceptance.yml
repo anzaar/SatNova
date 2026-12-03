@@ -55,20 +55,51 @@ jobs:
         run: |
           set -euo pipefail
           echo "no" | "$AVDMANAGER" create avd --force --name AltaPlayGoogleTV --package "system-images;android-36;google-tv;arm64-v8a" --device tv_1080p
-          "$EMULATOR" -avd AltaPlayGoogleTV -no-window -gpu host -no-audio -no-boot-anim -no-snapshot -wipe-data > "$RUNNER_TEMP/google-tv-emulator.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/emulator.pid"
-          "$ADB" wait-for-device
+          mkdir -p google-tv-evidence
+          EMULATOR_LOG="$RUNNER_TEMP/google-tv-emulator.log"
+          "$EMULATOR" -avd AltaPlayGoogleTV -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -wipe-data > "$EMULATOR_LOG" 2>&1 &
+          EMULATOR_PID=$!
+          echo "$EMULATOR_PID" > "$RUNNER_TEMP/emulator.pid"
+          echo "Waiting up to 120 seconds for ADB device..."
+          if ! python3 - "$ADB" <<'PY'
+          import subprocess, sys
+          adb=sys.argv[1]
+          try:
+              subprocess.run([adb, "wait-for-device"], check=True, timeout=120)
+          except Exception as e:
+              print(f"ADB device did not appear within 120 seconds: {e}")
+              raise SystemExit(1)
+          PY
+          then
+            echo "::error::Google TV emulator did not connect to ADB within 120 seconds."
+            tail -n 200 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+          echo "Waiting up to 600 seconds for Android boot completion..."
+          BOOTED=0
           for i in $(seq 1 120); do
             BOOTED=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
-            if [ "$BOOTED" = "1" ]; then break; fi
+            if [ "$BOOTED" = "1" ]; then
+              echo "Google TV boot completed after approximately $((i * 5)) seconds."
+              break
+            fi
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "::error::Google TV emulator process exited before boot completed."
+              tail -n 200 "$EMULATOR_LOG" || true
+              exit 1
+            fi
             sleep 5
           done
-          "$ADB" shell getprop sys.boot_completed | grep -q 1
+          if [ "$BOOTED" != "1" ]; then
+            echo "::error::Google TV did not finish booting within 600 seconds."
+            "$ADB" devices -l || true
+            tail -n 200 "$EMULATOR_LOG" || true
+            exit 1
+          fi
           "$ADB" shell wm size 1920x1080 || true
           "$ADB" shell settings put global window_animation_scale 0
           "$ADB" shell settings put global transition_animation_scale 0
           "$ADB" shell settings put global animator_duration_scale 0
-          mkdir -p google-tv-evidence
       - name: Install and launch AltaPlay Receiver; capture real emulator screens
         shell: bash
         run: |
