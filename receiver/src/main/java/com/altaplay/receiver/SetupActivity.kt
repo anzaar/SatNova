@@ -16,7 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.satnova.alpha.AltaPlayConnectionService
-import com.satnova.alpha.AltaPlayHdmiRemoteService
+import com.satnova.alpha.Zen4HdmiRemoteService
 import com.satnova.alpha.Zen4Client
 import com.satnova.alpha.Zen4SessionHub
 
@@ -147,7 +147,7 @@ internal class SetupActivity : Activity(), Zen4Client.Listener {
     }
 
     private fun accessibilityEnabled(): Boolean {
-        val expected = ComponentName(this, AltaPlayHdmiRemoteService::class.java)
+        val expected = ComponentName(this, Zen4HdmiRemoteService::class.java)
         val enabled = Settings.Secure.getString(contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         return enabled.split(':').any {
