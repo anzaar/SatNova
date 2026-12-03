@@ -32,7 +32,7 @@ jobs:
       - name: Prepare preview signing key
         run: |
           mkdir -p "$HOME/.android"
-          base64 -D .github/preview-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          base64 -D -i .github/preview-debug.keystore.b64 -o "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
       - uses: gradle/actions/setup-gradle@v4
         with:
