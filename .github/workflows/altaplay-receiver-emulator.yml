@@ -17,7 +17,7 @@ permissions:
 jobs:
   install-and-capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -39,26 +39,18 @@ jobs:
       - name: Build AltaPlay Receiver APK
         run: gradle --no-daemon --stacktrace :receiver:assembleDebug
 
-      - name: Enable KVM for Android emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-            echo "KVM acceleration is available."
-          else
-            echo "::error::KVM is not accessible on this runner; refusing another unaccelerated emulator attempt."
-            exit 1
-          fi
-
+      # GitHub-hosted runners may not expose /dev/kvm. Android Emulator's
+      # explicit TCG opt-in is required when running with -accel off.
       - name: Start Android 15 emulator, install and capture screens
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -accel off
           disable-animations: true
           script: |
             set -euo pipefail
@@ -89,7 +81,8 @@ jobs:
                 subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
                 import time
                 time.sleep(2)
-                subprocess.run(["adb","exec-out","screencap","-p"],check=True,stdout=open("emulator-screenshots/03-manual-ip-stage.png","wb"))
+                with open("emulator-screenshots/03-manual-ip-stage.png","wb") as shot:
+                    subprocess.run(["adb","exec-out","screencap","-p"],check=True,stdout=shot)
             else:
                 print("Manual-IP button not found; captured discovery screen instead.")
             PY
@@ -97,6 +90,24 @@ jobs:
             sleep 3
             adb exec-out screencap -p > emulator-screenshots/04-android-accessibility-settings.png
             adb logcat -d -v time > emulator-screenshots/logcat.txt
+
+      - name: Verify captured emulator screenshots
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          folder = Path("emulator-screenshots")
+          images = sorted(folder.glob("*.png")) if folder.exists() else []
+          valid = []
+          for image in images:
+              data = image.read_bytes()
+              if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") and len(data) > 1024:
+                  valid.append((image.name, len(data)))
+          for name, size in valid:
+              print(f"VALID SCREENSHOT: {name} ({size} bytes)")
+          if not valid:
+              raise SystemExit("No valid Android Emulator screenshots were captured.")
+          PY
 
       - name: Upload emulator screenshots and logs
         if: always()
