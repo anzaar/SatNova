@@ -101,7 +101,7 @@ jobs:
           valid = []
           for image in images:
               data = image.read_bytes()
-              if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") and len(data) > 1024:
+              if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) > 1024:
                   valid.append((image.name, len(data)))
           for name, size in valid:
               print(f"VALID SCREENSHOT: {name} ({size} bytes)")
