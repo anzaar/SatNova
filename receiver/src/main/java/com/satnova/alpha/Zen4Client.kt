@@ -729,9 +729,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     val position = value(obj, "ChannelNumber", "ChannelNo", "ChNum", "ProgramNumber")?.toIntOrNull()
                         ?: value(obj, "ChannelIndex", "Index")?.toIntOrNull()?.plus(1)
                         ?: collected.size + 1
-                    val receiverLogo = ChannelLogoSource.verifiedHttpLogo(value(obj,
-                        "LogoUrl", "ChannelLogoUrl", "IconUrl", "ChannelIconUrl",
-                        "PiconUrl", "Logo", "ChannelIcon", "Icon", "Picon"))
+                    // The HDMI bridge does not collect channel artwork.
                     val index = channelTpKey(obj, id)
                     val encrypted = flag(value(obj, "Scramble", "Scrambled", "Encrypted", "IsScrambled"))
                     val delivery = listOfNotNull(
@@ -744,7 +742,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                         ?: index?.let(tpFrequencies::get)
                     collected[id] = ZenChannel(
                         id, name, position, value(obj, "Radio", "TvState") == "1",
-                        receiverLogo ?: collected[id]?.logoUrl,
+                        null,
                         encrypted ?: collected[id]?.encrypted,
                         definitionOf(obj, name) ?: collected[id]?.definition,
                         mhz ?: collected[id]?.frequencyMhz,
@@ -819,7 +817,6 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         channels.take(20000).forEach {
             array.put(JSONObject().put("id", it.id).put("name", it.name)
                 .put("position", it.position).put("radio", it.radio)
-                .put("logoUrl", it.logoUrl)
                 .put("encrypted", it.encrypted)
                 .put("definition", it.definition)
                 .put("frequencyMhz", it.frequencyMhz)
@@ -850,7 +847,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                         collected[id] = ZenChannel(
                             id, name, obj.optInt("position", it + 1),
                             obj.optBoolean("radio"),
-                            ChannelLogoSource.verifiedHttpLogo(obj.optString("logoUrl", "")),
+                            null,
                             if (obj.isNull("encrypted")) null else obj.optBoolean("encrypted"),
                             obj.optString("definition", "").ifBlank { null },
                             if (obj.isNull("frequencyMhz")) null else obj.optInt("frequencyMhz"),
