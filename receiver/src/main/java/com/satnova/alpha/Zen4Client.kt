@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.InflaterInputStream
 
 /** Zen 4 control channel from the TV itself; it never uses the phone's app data. */
+// Build verification checkpoint: keep this client aligned with the v0.5.12 control flow.
 data class ZenChannel(
     val id: String, val name: String, val position: Int, val radio: Boolean,
     val encrypted: Boolean? = null,
