@@ -1,7 +1,7 @@
 name: Build AltaPlay Receiver
 on:
   push:
-    branches: [feature/altaplay-receiver]
+    branches: [feature/altaplay-receiver, feature/altaplay-receiver-clean-bridge]
     paths:
       - 'receiver/**'
       - 'settings.gradle.kts'
@@ -56,7 +56,7 @@ jobs:
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: AltaPlay-Receiver-0.3.1-preview
+          name: AltaPlay-Receiver-0.3.2-preview
           path: receiver/build/outputs/apk/debug/receiver-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -72,15 +72,15 @@ jobs:
             echo "Skipping stale preview publication"
             exit 0
           fi
-          cp receiver/build/outputs/apk/debug/receiver-debug.apk AltaPlay-Receiver-0.3.1-preview.apk
-          TAG="altaplay-receiver-0.3.1-preview"
+          cp receiver/build/outputs/apk/debug/receiver-debug.apk AltaPlay-Receiver-0.3.2-preview.apk
+          TAG="altaplay-receiver-0.3.2-preview"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease \
-              --title "AltaPlay Receiver 0.3.1 Preview" \
+              --title "AltaPlay Receiver 0.3.2 Preview" \
               --target "$GITHUB_SHA" \
               --notes "Compatibility test based on the proven SatNova TV Home v0.5.12 HDMI Bridge implementation. Uses the same internal Android package identity com.satnova.tvhome.tvbridge so Vestel firmware package-specific Accessibility policy can be tested, while the visible app name and branding remain AltaPlay Receiver. Debug-signed preview. Install as a separate new package if the old v0.5.12 app is no longer installed; do not uninstall Secreto."
           else
             gh release edit "$TAG" --target "$GITHUB_SHA"
           fi
           gh release upload "$TAG" AltaPlay-Receiver-0.3.1-preview.apk --clobber
-          echo "Direct APK URL: https://github.com/${GH_REPO}/releases/download/$TAG/AltaPlay-Receiver-0.3.1-preview.apk"
+          echo "Direct APK URL: https://github.com/${GH_REPO}/releases/download/$TAG/AltaPlay-Receiver-0.3.2-preview.apk"
