@@ -727,9 +727,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     val position = value(obj, "ChannelNumber", "ChannelNo", "ChNum", "ProgramNumber")?.toIntOrNull()
                         ?: value(obj, "ChannelIndex", "Index")?.toIntOrNull()?.plus(1)
                         ?: collected.size + 1
-                    val receiverLogo = ChannelLogoSource.verifiedHttpLogo(value(obj,
-                        "LogoUrl", "ChannelLogoUrl", "IconUrl", "ChannelIconUrl",
-                        "PiconUrl", "Logo", "ChannelIcon", "Icon", "Picon"))
+                    val receiverLogo = null
                     val index = channelTpKey(obj, id)
                     val encrypted = flag(value(obj, "Scramble", "Scrambled", "Encrypted", "IsScrambled"))
                     val delivery = listOfNotNull(
@@ -848,7 +846,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                         collected[id] = ZenChannel(
                             id, name, obj.optInt("position", it + 1),
                             obj.optBoolean("radio"),
-                            ChannelLogoSource.verifiedHttpLogo(obj.optString("logoUrl", "")),
+                            null,
                             if (obj.isNull("encrypted")) null else obj.optBoolean("encrypted"),
                             obj.optString("definition", "").ifBlank { null },
                             if (obj.isNull("frequencyMhz")) null else obj.optInt("frequencyMhz"),
