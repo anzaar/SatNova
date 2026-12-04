@@ -10,6 +10,9 @@ on:
       - 'build.gradle.kts'
       - '.github/workflows/build-altaplay-receiver-clean.yml'
       - '.github/preview-debug.keystore.b64'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -17,6 +20,7 @@ permissions:
 
 jobs:
   receiver-preview:
+    if: github.event_name != 'pull_request' || github.head_ref == 'feature/altaplay-receiver-clean-bridge'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
