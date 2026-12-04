@@ -1,25 +1,70 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
- <uses-feature android:name="android.software.leanback" android:required="false"/>
- <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
- <uses-permission android:name="android.permission.INTERNET"/>
- <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
- <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
- <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
- <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
- <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
- <application android:allowBackup="false" android:label="AltaPlay Receiver"
-  android:icon="@drawable/altaplay_receiver_mark" android:roundIcon="@drawable/altaplay_receiver_mark" android:banner="@drawable/altaplay_receiver_banner"
-  android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true">
-  <activity android:name=".LauncherActivity" android:exported="true">
-   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
-  </activity>
-  <activity android:name=".SetupActivity" android:exported="false"/>
-  <activity android:name=".ReceiverActivity" android:exported="false"/>
-  <service android:name="com.satnova.alpha.AltaPlayConnectionService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice"/>
-  <service android:name="com.satnova.alpha.AltaPlayHdmiRemoteService" android:label="AltaPlay Receiver HDMI" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
-   <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
-   <meta-data android:name="android.accessibilityservice" android:resource="@xml/altaplay_hdmi_remote_service"/>
-  </service>
- </application>
+    <queries>
+        <package android:name="net.mbc.shahidTV" />
+        <package android:name="net.mbc.shahid" />
+    </queries>
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:allowBackup="false"
+        android:label="AltaPlay Receiver"
+        android:icon="@drawable/altaplay_receiver_mark"
+        android:roundIcon="@drawable/altaplay_receiver_mark"
+        android:banner="@drawable/altaplay_receiver_banner"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".SetupActivity" android:exported="false" />
+
+        <service
+            android:name="com.satnova.alpha.AltaPlayConnectionService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name="com.satnova.alpha.AltaPlayHdmiRemoteService"
+            android:label="AltaPlay Receiver HDMI"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/altaplay_hdmi_remote_service" />
+        </service>
+
+        <receiver
+            android:name="com.satnova.alpha.AltaPlayBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
 </manifest>
