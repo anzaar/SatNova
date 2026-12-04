@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AltaPlay Receiver Test Lab</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1020;color:#edf2ff}
+body{margin:0;padding:24px;max-width:1050px;margin:auto}h1{margin:0 0 6px;font-size:28px}
+.sub{color:#aab6d3;margin:0 0 22px}.layout{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{background:#151e34;border:1px solid #2c3b5e;border-radius:16px;padding:18px}
+h2{font-size:17px;margin:0 0 14px}.sources,.keys{display:grid;gap:9px}
+.sources{grid-template-columns:repeat(2,1fr)}.keys{grid-template-columns:repeat(3,1fr)}
+button{background:#243453;color:#f5f7ff;border:1px solid #496087;border-radius:10px;padding:12px;font-size:14px;cursor:pointer}
+button:hover{background:#30476d}button.active{background:#12634f;border-color:#38c9a0}
+.status{padding:13px;border-radius:12px;background:#202c46;margin:12px 0;font-weight:650}
+.status.on{border-left:4px solid #32d6a4}.status.off{border-left:4px solid #f0ad55}
+.small{color:#aab6d3;font-size:13px;line-height:1.5}.screen{background:#050912;border:1px solid #34435f;border-radius:12px;padding:24px;text-align:center;min-height:120px;display:grid;place-content:center}
+.screen strong{font-size:22px}.screen span{color:#9caccb}.log{height:245px;overflow:auto;background:#080d18;border-radius:10px;padding:12px;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap}
+.wide{grid-column:1/-1}.tag{display:inline-block;padding:4px 8px;border-radius:99px;background:#293958;color:#d8e4ff;font-size:12px}
+@media(max-width:700px){.layout{grid-template-columns:1fr}.wide{grid-column:auto}}
+</style>
+</head>
+<body>
+<h1>AltaPlay Receiver Test Lab</h1>
+<p class="sub">Interactive simulation · TV sources · Zen 4 receiver · remote control · no session timeout</p>
+<div class="layout">
+<section class="panel">
+<h2>1. TV input source</h2>
+<div class="sources" id="sources">
+<button data-source="HDMI 1" class="active">HDMI 1 · Zen 4</button>
+<button data-source="HDMI 2">HDMI 2 · Other device</button>
+<button data-source="TV">TV channels</button>
+<button data-source="APPS">Smart TV Apps</button>
+</div>
+<div id="state" class="status on">CONTROL ACTIVE · HDMI 1</div>
+<div class="screen"><strong id="screenTitle">HDMI 1</strong><span id="screenSub">Zen 4 input is displayed</span></div>
+<p class="small">The selected Zen 4 input is configured as HDMI 1. Change sources to test immediate stop and automatic resume.</p>
+</section>
+<section class="panel">
+<h2>2. Simulated Zen 4 receiver</h2>
+<div class="status on" id="receiverStatus">ZEN 4 · ONLINE</div>
+<p class="small">The virtual receiver records only commands that pass the simulated HDMI gate.</p>
+<button id="receiverToggle">Disconnect virtual receiver</button>
+<div style="height:12px"></div>
+<h2>3. Accessibility service</h2>
+<div class="status on" id="accessStatus">ACCESSIBILITY · ENABLED</div>
+<button id="accessToggle">Disable simulated service</button>
+</section>
+<section class="panel">
+<h2>4. TV remote</h2>
+<div class="keys" id="keys">
+<button data-key="UP">▲</button><button data-key="MENU">MENU</button><button data-key="EPG">EPG</button>
+<button data-key="LEFT">◀</button><button data-key="OK">OK</button><button data-key="RIGHT">▶</button>
+<button data-key="BACK">BACK</button><button data-key="DOWN">▼</button><button data-key="TEXT">TEXT</button>
+<button data-key="CH+">CH+</button><button data-key="0">0</button><button data-key="CH-">CH−</button>
+<button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+<button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+<button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+<button data-key="HOME">HOME · local</button><button data-key="TV_INPUT">SOURCE · local</button><button data-key="VOLUME_UP">VOL+ · local</button>
+</div>
+<p class="small">HOME, SOURCE and volume remain local to the television. The simulator also treats POWER and SETTINGS as local.</p>
+</section>
+<section class="panel">
+<h2>5. Receiver command log</h2>
+<div class="log" id="log" aria-live="polite">Test Lab ready. Configured receiver input: HDMI 1.</div>
+<p class="small">FORWARDED = virtual Zen 4 received the key · BLOCKED = not sent · LOCAL = handled by TV</p>
+<button id="clearLog">Clear log</button>
+</section>
+<section class="panel wide">
+<h2>Acceptance checklist</h2>
+<div class="small" id="checklist">✓ HDMI 1 active: remote forwarding enabled<br>✓ Other sources: forwarding blocked<br>✓ Return to HDMI 1: forwarding resumes<br>✓ No timer or two-hour session expiry<br>✓ TV-local keys are not forwarded</div>
+<p class="small"><span class="tag">SIMULATION ONLY</span> This page does not emulate Android, Vestel firmware, a physical HDMI signal, or the real G-MScreen protocol. Physical validation remains necessary.</p>
+</section>
+</div>
+<script>
+const state={selected:"HDMI 1",source:"HDMI 1",online:true,access:true,count:0};
+const $=id=>document.getElementById(id);
+const log=(s)=>{$("log").textContent+= "\n"+new Date().toLocaleTimeString()+"  "+s;$("log").scrollTop=$("log").scrollHeight};
+const active=()=>state.online&&state.access&&state.source===state.selected;
+function render(){
+ document.querySelectorAll("[data-source]").forEach(b=>b.classList.toggle("active",b.dataset.source===state.source));
+ $("state").className="status "+(active()?"on":"off");
+ $("state").textContent=active()?"CONTROL ACTIVE · "+state.source:"CONTROL STOPPED · "+state.source;
+ $("screenTitle").textContent=state.source;
+ $("screenSub").textContent=state.source===state.selected?"Zen 4 input is displayed":"Zen 4 input is not displayed";
+ $("receiverStatus").className="status "+(state.online?"on":"off");
+ $("receiverStatus").textContent="ZEN 4 · "+(state.online?"ONLINE":"OFFLINE");
+ $("receiverToggle").textContent=state.online?"Disconnect virtual receiver":"Reconnect virtual receiver";
+ $("accessStatus").className="status "+(state.access?"on":"off");
+ $("accessStatus").textContent="ACCESSIBILITY · "+(state.access?"ENABLED":"DISABLED");
+ $("accessToggle").textContent=state.access?"Disable simulated service":"Enable simulated service";
+}
+document.querySelectorAll("[data-source]").forEach(b=>b.addEventListener("click",()=>{state.source=b.dataset.source;log("TV source changed to "+state.source+"; forwarding "+(active()?"ACTIVE":"BLOCKED"));render()}));
+document.querySelectorAll("[data-key]").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.key;const local=["HOME","TV_INPUT","VOLUME_UP","VOLUME_DOWN","POWER","SETTINGS"].includes(k);if(local){log(k+" → LOCAL TV action");return}if(active()){state.count++;log(k+" → FORWARDED to virtual Zen 4 (#"+state.count+")")}else log(k+" → BLOCKED (source/service/receiver gate inactive)")}));
+$("receiverToggle").addEventListener("click",()=>{state.online=!state.online;log("Virtual Zen 4 "+(state.online?"connected":"disconnected"));render()});
+$("accessToggle").addEventListener("click",()=>{state.access=!state.access;log("Simulated Accessibility "+(state.access?"enabled":"disabled"));render()});
+$("clearLog").addEventListener("click",()=>$("log").textContent="Log cleared.");
+render();
+</script>
+</body>
+</html>

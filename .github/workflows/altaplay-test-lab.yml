@@ -1,0 +1,41 @@
+name: AltaPlay Receiver Test Lab
+on:
+  push:
+    branches:
+      - feature/altaplay-receiver
+    paths:
+      - 'tools/altaplay-test-lab/**'
+      - '.github/workflows/altaplay-test-lab.yml'
+  pull_request:
+    paths:
+      - 'tools/altaplay-test-lab/**'
+      - '.github/workflows/altaplay-test-lab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run deterministic HDMI and remote acceptance tests
+        working-directory: tools/altaplay-test-lab
+        run: python3 -m unittest -v
+      - name: Upload test result summary
+        if: always()
+        run: |
+          mkdir -p test-lab-results
+          {
+            echo "AltaPlay Receiver Test Lab"
+            echo "This job validates the simulator model only."
+            echo "It does not validate Vestel HDMI detection or Android Accessibility policy."
+          } > test-lab-results/README.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AltaPlay-Receiver-Test-Lab-Results
+          path: test-lab-results/
+          retention-days: 14

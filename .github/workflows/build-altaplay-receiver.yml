@@ -1,0 +1,86 @@
+name: Build AltaPlay Receiver # rebuild after Kotlin compile fixes
+on:
+  push:
+    branches: [feature/altaplay-receiver]
+    paths:
+      - 'receiver/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/build-altaplay-receiver.yml'
+      - '.github/preview-debug.keystore.b64'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  receiver-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare stable preview signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/preview-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDK_MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDK_MANAGER"
+          yes | "$SDK_MANAGER" --licenses >/dev/null || true
+          "$SDK_MANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run receiver tests and build APK
+        run: gradle --no-daemon --stacktrace :receiver:testDebugUnitTest :receiver:assembleDebug
+      - name: Validate APK and signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="receiver/build/outputs/apk/debug/receiver-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" | tail -n 2
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 3
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AltaPlay-Receiver-0.3.3-preview
+          path: receiver/build/outputs/apk/debug/receiver-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST_SHA="$(gh api "repos/${GH_REPO}/commits/feature/altaplay-receiver" --jq '.sha')"
+          if [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale preview publication"
+            exit 0
+          fi
+          cp receiver/build/outputs/apk/debug/receiver-debug.apk AltaPlay-Receiver-0.3.3-preview.apk
+          TAG="altaplay-receiver-0.3.3-preview"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease \
+              --title "AltaPlay Receiver 0.3.3 Preview" \
+              --target "$GITHUB_SHA" \
+              --notes "Compatibility test based on the proven SatNova TV Home v0.5.12 HDMI Bridge implementation. Uses the same internal Android package identity com.satnova.tvhome.tvbridge so Vestel firmware package-specific Accessibility policy can be tested, while the visible app name and branding remain AltaPlay Receiver. Debug-signed preview. Install as a separate new package if the old v0.5.12 app is no longer installed; do not uninstall Secreto."
+          else
+            gh release edit "$TAG" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" AltaPlay-Receiver-0.3.3-preview.apk --clobber
+          echo "Direct APK URL: https://github.com/${GH_REPO}/releases/download/$TAG/AltaPlay-Receiver-0.3.3-preview.apk"

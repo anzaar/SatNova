@@ -1,0 +1,68 @@
+name: AltaPlay Test Lab - Screenshots
+on:
+  push:
+    branches:
+      - feature/altaplay-receiver
+    paths:
+      - 'tools/altaplay-test-lab/index.html'
+      - '.github/workflows/altaplay-test-lab-screenshots.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Capture Test Lab screenshots
+        run: |
+          mkdir -p screenshots
+          cat > capture.py <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+
+          page_url = Path("tools/altaplay-test-lab/index.html").resolve().as_uri()
+          out = Path("screenshots")
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(viewport={"width": 1440, "height": 1100}, device_scale_factor=1)
+              page.goto(page_url, wait_until="networkidle")
+              page.screenshot(path=str(out / "01-test-lab-initial.png"), full_page=True)
+              page.locator('[data-source="HDMI 2"]').click()
+              page.screenshot(path=str(out / "02-hdmi2-control-stopped.png"), full_page=True)
+              page.locator('[data-source="TV"]').click()
+              page.screenshot(path=str(out / "03-tv-control-stopped.png"), full_page=True)
+              page.locator('[data-source="HDMI 1"]').click()
+              page.locator('[data-key="TEXT"]').click()
+              page.screenshot(path=str(out / "04-hdmi1-text-command.png"), full_page=True)
+              mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+              mobile.goto(page_url, wait_until="networkidle")
+              mobile.screenshot(path=str(out / "05-mobile-layout.png"), full_page=True)
+              browser.close()
+          PY
+          python capture.py
+          test "$(find screenshots -maxdepth 1 -name '*.png' | wc -l)" -eq 5
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: AltaPlay-Test-Lab-Screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 30

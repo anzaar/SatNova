@@ -1,0 +1,119 @@
+name: AltaPlay Receiver - Emulator screenshots
+on:
+  push:
+    branches:
+      - feature/altaplay-receiver
+    paths:
+      - 'receiver/**'
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/altaplay-receiver-emulator.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare preview signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          base64 --decode .github/preview-debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build AltaPlay Receiver APK
+        run: gradle --no-daemon --stacktrace :receiver:assembleDebug
+
+      # GitHub-hosted runners may not expose /dev/kvm. Android Emulator's
+      # explicit TCG opt-in is required when running with -accel off.
+      - name: Start Android 15 emulator, install and capture screens
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -accel off
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p emulator-screenshots
+            APK="receiver/build/outputs/apk/debug/receiver-debug.apk"
+            adb wait-for-device
+            adb shell getprop sys.boot_completed | grep -q 1
+            adb install "$APK"
+            adb shell am start -n com.satnova.tvhome.tvbridge/com.altaplay.receiver.LauncherActivity
+            sleep 5
+            adb exec-out screencap -p > emulator-screenshots/01-first-launch.png
+            sleep 22
+            adb exec-out screencap -p > emulator-screenshots/02-zen4-discovery-stage.png
+            adb shell uiautomator dump /sdcard/window.xml >/dev/null
+            adb pull /sdcard/window.xml emulator-screenshots/window.xml >/dev/null
+            python3 - <<'PY'
+            import xml.etree.ElementTree as ET
+            import re, subprocess
+            root = ET.parse("emulator-screenshots/window.xml").getroot()
+            target = None
+            for node in root.iter("node"):
+                label = (node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")).strip()
+                if "إدخال IP يدوياً" in label or "Enter IP manually" in label:
+                    target = node.attrib.get("bounds")
+                    break
+            if target:
+                x1,y1,x2,y2 = map(int, re.findall(r"\d+", target))
+                subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)],check=True)
+                import time
+                time.sleep(2)
+                with open("emulator-screenshots/03-manual-ip-stage.png","wb") as shot:
+                    subprocess.run(["adb","exec-out","screencap","-p"],check=True,stdout=shot)
+            else:
+                print("Manual-IP button not found; captured discovery screen instead.")
+            PY
+            adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS
+            sleep 3
+            adb exec-out screencap -p > emulator-screenshots/04-android-accessibility-settings.png
+            adb logcat -d -v time > emulator-screenshots/logcat.txt
+
+      - name: Verify captured emulator screenshots
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          folder = Path("emulator-screenshots")
+          images = sorted(folder.glob("*.png")) if folder.exists() else []
+          valid = []
+          for image in images:
+              data = image.read_bytes()
+              if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) > 1024:
+                  valid.append((image.name, len(data)))
+          for name, size in valid:
+              print(f"VALID SCREENSHOT: {name} ({size} bytes)")
+          if not valid:
+              raise SystemExit("No valid Android Emulator screenshots were captured.")
+          PY
+
+      - name: Upload emulator screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AltaPlay-Receiver-Emulator-Screenshots
+          path: emulator-screenshots/
+          if-no-files-found: warn
+          retention-days: 14
