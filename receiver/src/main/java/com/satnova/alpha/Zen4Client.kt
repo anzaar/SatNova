@@ -545,11 +545,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     lastStatePoll = now
                 }
                 // No channel catalogue, transponder list or logo metadata is requested.
-                // Keep only receiver status polling so a dead LAN socket is detected.
-                if (now - lastSignalPoll > 5000L) {
-                    request(sock, 3)
-                    lastSignalPoll = now
-                }
+                // The normal state poll above is also the connection heartbeat.
                 try {
                     readReply(sock)
                     lastReplyAt = SystemClock.elapsedRealtime()
