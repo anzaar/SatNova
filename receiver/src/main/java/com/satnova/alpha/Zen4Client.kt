@@ -329,7 +329,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
      * Never blocks an AccessibilityService key callback on network I/O.
      */
     fun sendRemoteKey(keyValue: Int): Boolean {
-        if (keyValue !in (1..22) && keyValue !in listOf(23, 32, 35, 36, 69, 70))
+        if (keyValue !in (1..22) && keyValue !in listOf(23, 32, 35, 36, 54, 69, 70))
             return false
         val sock = session ?: return false
         if (!authorized || sock.isClosed || !sock.isConnected || !active.get()) return false
@@ -361,36 +361,49 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
     }
 
-    /** Prefer the real Wi-Fi / Ethernet transport, never a VPN, cellular or
-     * tunnel address. An IP range is only a discovery hint, not authentication. */
+    /** Discover every reachable local Wi-Fi, Ethernet, USB-tethered or Bluetooth LAN.
+     * VPN and cellular transports are excluded; each interface contributes its own subnet. */
     private fun lanPrefixes(): List<String> {
         val result = linkedSetOf<String>()
         try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE)
                 as ConnectivityManager
-            for (transport in listOf(NetworkCapabilities.TRANSPORT_WIFI,
-                    NetworkCapabilities.TRANSPORT_ETHERNET)) {
-                for (network in cm.allNetworks) {
-                    val caps = cm.getNetworkCapabilities(network) ?: continue
-                    if (!caps.hasTransport(transport)) continue
-                    val props = cm.getLinkProperties(network) ?: continue
-                    for (link in props.linkAddresses) {
-                        val ip = (link.address as? Inet4Address)?.hostAddress ?: continue
-                        if (privateIp(ip)) result.add(ip.substringBeforeLast('.'))
-                    }
+            val localTransports = listOf(
+                NetworkCapabilities.TRANSPORT_WIFI,
+                NetworkCapabilities.TRANSPORT_ETHERNET,
+                NetworkCapabilities.TRANSPORT_USB,
+                NetworkCapabilities.TRANSPORT_BLUETOOTH,
+                NetworkCapabilities.TRANSPORT_LOWPAN
+            )
+            for (network in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(network) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) continue
+                if (localTransports.none { caps.hasTransport(it) }) continue
+                val props = cm.getLinkProperties(network) ?: continue
+                for (link in props.linkAddresses) {
+                    val ip = (link.address as? Inet4Address)?.hostAddress ?: continue
+                    if (privateIp(ip)) result.add(ip.substringBeforeLast('.'))
                 }
             }
         } catch (_: Exception) { }
-        if (result.isNotEmpty()) return result.toList()
-        // Firmware fallback: never accidentally scan mobile rmnet or VPN tun networks.
+
+        // Firmware fallback: include local bridge, USB and Wi-Fi Direct interfaces,
+        // but never scan cellular (rmnet/ccmni), VPN (tun/ppp) or loopback interfaces.
         try {
             val interfaces = NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {
                 val net = interfaces.nextElement()
                 val name = net.name.lowercase()
                 if (!net.isUp || net.isLoopback ||
-                    !(name.startsWith("wlan") || name.startsWith("eth") ||
-                      name.startsWith("en") || name.startsWith("swlan"))) continue
+                    name.startsWith("rmnet") || name.startsWith("ccmni") ||
+                    name.startsWith("tun") || name.startsWith("ppp") ||
+                    name.startsWith("clat")) continue
+                val localInterface = listOf(
+                    "wlan", "eth", "en", "swlan", "br", "usb", "rndis",
+                    "p2p", "ap", "wfd", "bt"
+                ).any { name.startsWith(it) }
+                if (!localInterface) continue
                 val addresses = net.inetAddresses
                 while (addresses.hasMoreElements()) {
                     val ip = (addresses.nextElement() as? Inet4Address)
@@ -519,6 +532,7 @@ internal class Zen4Client(private val context: Context, private val listener: Li
             lastStatePoll = 0
             lastChannelPoll = 0
             lastSignalPoll = 0
+            var lastReplyAt = SystemClock.elapsedRealtime()
             while (active.get() && session === sock) {
                 val now = SystemClock.elapsedRealtime()
                 val waitingForTune = pendingTune.isNotBlank()
@@ -530,28 +544,20 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     if (!waitingForTune) request(sock, 15)
                     lastStatePoll = now
                 }
-                if (!tpRequested && now - lastStatePoll < 2500L) {
-                    // Read-only transponder list, already used by phone SatNova.
-                    request(sock, 24)
-                    tpRequested = true
-                }
-                if (now - lastSignalPoll > 3500L) {
-                    request(sock, 403)
+                // No channel catalogue, transponder list or logo metadata is requested.
+                // Keep only receiver status polling so a dead LAN socket is detected.
+                if (now - lastSignalPoll > 5000L) {
+                    request(sock, 3)
                     lastSignalPoll = now
                 }
-                if (now - lastChannelPoll > 3500) {
-                    val size = synchronized(collected) { collected.size }
-                    if (knownCount == 0 || size < knownCount) {
-                        val start = if (requestedThrough < 0) 0 else requestedThrough + 1
-                        if (start < 20000) {
-                            val end = (start + 99).coerceAtMost(19999)
-                            request(sock, 0, start, end)
-                            requestedThrough = end
-                        }
+                try {
+                    readReply(sock)
+                    lastReplyAt = SystemClock.elapsedRealtime()
+                } catch (_: SocketTimeoutException) {
+                    if (SystemClock.elapsedRealtime() - lastReplyAt > 15000L) {
+                        throw java.io.IOException("Zen 4 heartbeat timed out; reconnecting")
                     }
-                    lastChannelPoll = now
                 }
-                try { readReply(sock) } catch (_: SocketTimeoutException) { }
                 if (pendingTune.isNotBlank() && SystemClock.elapsedRealtime() - pendingTuneAt > 20000) {
                     val failedId = pendingTune
                     pendingTune = ""
