@@ -34,3 +34,6 @@ Standalone Android TV HDMI bridge for the Echolink Forever Zen 4 receiver.
 - CI must pass before any APK is offered.
 - Red/green/yellow/PAGE/EXIT/navigation keys require testing with the actual TV remote.
 - Blue uses KeyValue 54, previously identified for AUDIO on another receiver model; it still requires confirmation on the Zen 4 before being described as verified.
+
+
+This branch is built by the isolated clean-bridge workflow.
