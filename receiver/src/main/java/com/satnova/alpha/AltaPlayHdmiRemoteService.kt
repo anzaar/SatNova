@@ -20,6 +20,8 @@ open class AltaPlayHdmiRemoteService : AccessibilityService() {
     private var currentPackage = ""
     private val swallowed = mutableSetOf<Int>()
     private var textKeyConsumed = false
+    private var redKeyConsumed = false
+    private var greenKeyConsumed = false
 
     private fun approvedViewer(pkg: String): Boolean {
         if (pkg.isBlank() || pkg == packageName) return false
@@ -110,25 +112,33 @@ open class AltaPlayHdmiRemoteService : AccessibilityService() {
 
     private fun handleRed(event: KeyEvent): Boolean {
         if (!setup.getBoolean("setup_complete", false)) return false
-        if (event.action == KeyEvent.ACTION_UP) return swallowed.remove(event.keyCode)
+        if (event.action == KeyEvent.ACTION_UP) {
+            val consumed = redKeyConsumed
+            redKeyConsumed = false
+            return consumed
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        if (event.repeatCount > 0) return swallowed.contains(event.keyCode)
+        if (event.repeatCount > 0) return redKeyConsumed
         val opened = HdmiInputController.openSavedInput(this)
         if (opened) {
             prefs.edit().putBoolean("armed", true).putBoolean("hdmi_seen", false).apply()
             startConnectionService()
-            swallowed.add(event.keyCode)
+            redKeyConsumed = true
         }
         return opened
     }
 
     private fun handleGreen(event: KeyEvent): Boolean {
         if (!setup.getBoolean("setup_complete", false)) return false
-        if (event.action == KeyEvent.ACTION_UP) return swallowed.remove(event.keyCode)
+        if (event.action == KeyEvent.ACTION_UP) {
+            val consumed = greenKeyConsumed
+            greenKeyConsumed = false
+            return consumed
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        if (event.repeatCount > 0) return swallowed.contains(event.keyCode)
+        if (event.repeatCount > 0) return greenKeyConsumed
         val launched = launchShahid()
-        if (launched) swallowed.add(event.keyCode)
+        if (launched) greenKeyConsumed = true
         return launched
     }
 
@@ -225,6 +235,8 @@ open class AltaPlayHdmiRemoteService : AccessibilityService() {
 
     override fun onDestroy() {
         swallowed.clear()
+        redKeyConsumed = false
+        greenKeyConsumed = false
         prefs.edit().putBoolean("service_active", false).putBoolean("armed", false).apply()
         super.onDestroy()
     }
