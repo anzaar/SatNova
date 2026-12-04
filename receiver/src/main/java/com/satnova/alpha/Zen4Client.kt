@@ -37,7 +37,6 @@ import java.util.zip.InflaterInputStream
 /** Zen 4 control channel from the TV itself; it never uses the phone's app data. */
 data class ZenChannel(
     val id: String, val name: String, val position: Int, val radio: Boolean,
-    val logoUrl: String? = null,
     val encrypted: Boolean? = null,
     val definition: String? = null,
     val frequencyMhz: Int? = null,
