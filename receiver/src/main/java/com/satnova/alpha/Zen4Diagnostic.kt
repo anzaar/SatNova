@@ -130,8 +130,6 @@ internal class Zen4Diagnostic {
                 .put("name", channel.name.take(120))
                 .put("position", channel.position)
                 .put("radio", channel.radio)
-                .put("receiver_logo_url", channel.logoUrl?.let(::sanitized) ?: JSONObject.NULL)
-                .put("available_public_logo_candidates", JSONArray(ChannelLogoSource.urls(channel).mapNotNull(::sanitized)))
             catalogue.put(row)
         }
         root.put("channel_examples", catalogue)
