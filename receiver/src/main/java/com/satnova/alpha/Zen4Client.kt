@@ -532,6 +532,15 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     request(sock, 403)
                     lastSignalPoll = now
                 }
+                if (now - lastChannelPoll > 3500L) {
+                    val size = synchronized(collected) { collected.size }
+                    if (knownCount == 0 || size < knownCount) {
+                        val start = if (requestedThrough < 0) 0 else requestedThrough + 1
+                        if (start < 20000) {
+                            val end = (start + 99).coerceAtMost(19999)
+                            request(sock, 0, start, end)
+                            requestedThrough = end
+                        }
                     }
                     lastChannelPoll = now
                 }
