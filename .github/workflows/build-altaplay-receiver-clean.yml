@@ -3,7 +3,7 @@ name: Build AltaPlay Receiver Clean Bridge
 on:
   push:
     branches:
-      - feature/altaplay-receiver-clean-bridge
+      - 'feature/altaplay-receiver-clean-*'
     paths:
       - 'receiver/**'
       - 'settings.gradle.kts'
