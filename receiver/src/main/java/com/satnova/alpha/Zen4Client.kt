@@ -110,7 +110,6 @@ internal class Zen4Client(private val context: Context, private val listener: Li
      * Every candidate must pass the 108-byte signed login before it is saved. */
     fun start() {
         if (!active.compareAndSet(false, true)) return
-        restoreCache()
         control.execute {
             while (active.get()) {
                 try {
@@ -530,24 +529,10 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                     if (!waitingForTune) request(sock, 15)
                     lastStatePoll = now
                 }
-                if (!tpRequested && now - lastStatePoll < 2500L) {
-                    // Read-only transponder list, already used by phone SatNova.
-                    request(sock, 24)
-                    tpRequested = true
-                }
                 if (now - lastSignalPoll > 3500L) {
                     request(sock, 403)
                     lastSignalPoll = now
                 }
-                if (now - lastChannelPoll > 3500) {
-                    val size = synchronized(collected) { collected.size }
-                    if (knownCount == 0 || size < knownCount) {
-                        val start = if (requestedThrough < 0) 0 else requestedThrough + 1
-                        if (start < 20000) {
-                            val end = (start + 99).coerceAtMost(19999)
-                            request(sock, 0, start, end)
-                            requestedThrough = end
-                        }
                     }
                     lastChannelPoll = now
                 }
@@ -695,66 +680,6 @@ internal class Zen4Client(private val context: Context, private val listener: Li
                 }
             }
         }
-        if (kind == 24 && status == 0) {
-            val groups = items.mapNotNull { row ->
-                val k = tpKey(row) ?: return@mapNotNull null
-                val f = frequency(value(row, "Frequency", "Freq", "TPFreq", "FrequencyMHz", "TPFrequency"))
-                    ?: return@mapNotNull null
-                k to f
-            }.groupBy({ it.first }, { it.second })
-            synchronized(collected) {
-                tpFrequencies.clear()
-                groups.forEach { (key, values) ->
-                    if (values.distinct().size == 1) tpFrequencies[key] = values.first()
-                }
-                var updated = false
-                collected.toMap().forEach { (id, ch) ->
-                    val freq = ch.frequencyMhz ?: ch.tpIndex?.let(tpFrequencies::get)
-                    if (freq != null && freq != ch.frequencyMhz) {
-                        collected[id] = ch.copy(frequencyMhz = freq)
-                        updated = true
-                    }
-                }
-                if (updated) { persistCache(); publish() }
-            }
-        }
-        if (kind == 0 && status == 0) {
-            var changed = false
-            synchronized(collected) {
-                items.forEachIndexed { i, obj ->
-                    val id = value(obj, "ServiceID", "ProgramId", "ProgramID") ?: return@forEachIndexed
-                    val name = value(obj, "ServiceName", "ChannelName", "Name", "ProgramName") ?: return@forEachIndexed
-                    val position = value(obj, "ChannelNumber", "ChannelNo", "ChNum", "ProgramNumber")?.toIntOrNull()
-                        ?: value(obj, "ChannelIndex", "Index")?.toIntOrNull()?.plus(1)
-                        ?: collected.size + 1
-                    val receiverLogo = null
-                    val index = channelTpKey(obj, id)
-                    val encrypted = flag(value(obj, "Scramble", "Scrambled", "Encrypted", "IsScrambled"))
-                    val delivery = listOfNotNull(
-                        value(obj, "TransmissionType", "DeliverySystem", "StreamType", "MultiStream", "IsMultiStream"),
-                        value(obj, "EncryptionType", "ScrambleType", "BissType", "BISS", "Biss", "IsBiss")
-                    ).joinToString(" ")
-                    val explicitTnt = flag(value(obj, "MultiStream", "IsMultiStream", "BISS", "Biss", "IsBiss")) == true ||
-                        Regex("(?i)BISS|MULTI[ _-]?STREAM").containsMatchIn(delivery)
-                    val mhz = frequency(value(obj, "Frequency", "Freq", "TPFreq", "FrequencyMHz"))
-                        ?: index?.let(tpFrequencies::get)
-                    collected[id] = ZenChannel(
-                        id, name, position, value(obj, "Radio", "TvState") == "1",
-                        receiverLogo ?: collected[id]?.logoUrl,
-                        encrypted ?: collected[id]?.encrypted,
-                        definitionOf(obj, name) ?: collected[id]?.definition,
-                        mhz ?: collected[id]?.frequencyMhz,
-                        index ?: collected[id]?.tpIndex,
-                        explicitTnt || collected[id]?.tnt == true
-                    )
-                    changed = true
-                }
-            }
-            if (changed) {
-                persistCache()
-                publish()
-            }
-        }
         if (kind == 3) {
             val id = currentProgramId(items)
             if (!id.isNullOrBlank()) {
@@ -810,52 +735,4 @@ internal class Zen4Client(private val context: Context, private val listener: Li
         }
     }
 
-    private fun persistCache() {
-        val array = JSONArray()
-        channels.take(20000).forEach {
-            array.put(JSONObject().put("id", it.id).put("name", it.name)
-                .put("position", it.position).put("radio", it.radio)
-                .put("logoUrl", it.logoUrl)
-                .put("encrypted", it.encrypted)
-                .put("definition", it.definition)
-                .put("frequencyMhz", it.frequencyMhz)
-                .put("tpIndex", it.tpIndex)
-                .put("tnt", it.tnt))
-        }
-        val tmp = java.io.File(context.filesDir, "zen-catalogue.tmp")
-        val dest = java.io.File(context.filesDir, "zen-catalogue.json")
-        try {
-            tmp.writeText(array.toString())
-            if (!tmp.renameTo(dest)) {
-                dest.writeText(tmp.readText())
-                tmp.delete()
-            }
-        } catch (_: Exception) { }
-    }
-
-    private fun restoreCache() {
-        try {
-            val raw = java.io.File(context.filesDir, "zen-catalogue.json").readText()
-            val array = JSONArray(raw)
-            synchronized(collected) {
-                (0 until array.length()).forEach {
-                    val obj = array.optJSONObject(it) ?: return@forEach
-                    val id = obj.optString("id")
-                    val name = obj.optString("name")
-                    if (id.isNotBlank() && name.isNotBlank()) {
-                        collected[id] = ZenChannel(
-                            id, name, obj.optInt("position", it + 1),
-                            obj.optBoolean("radio"),
-                            null,
-                            if (obj.isNull("encrypted")) null else obj.optBoolean("encrypted"),
-                            obj.optString("definition", "").ifBlank { null },
-                            if (obj.isNull("frequencyMhz")) null else obj.optInt("frequencyMhz"),
-                            obj.optString("tpIndex", "").ifBlank { null },
-                            obj.optBoolean("tnt", false))
-                    }
-                }
-            }
-            publish()
-        } catch (_: Exception) { }
-    }
 }
