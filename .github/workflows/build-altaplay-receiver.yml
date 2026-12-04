@@ -1,4 +1,4 @@
-name: Build AltaPlay Receiver
+name: Build AltaPlay Receiver # rebuild after Kotlin compile fixes
 on:
   push:
     branches: [feature/altaplay-receiver]
