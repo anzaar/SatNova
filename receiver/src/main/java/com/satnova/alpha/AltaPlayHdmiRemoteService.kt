@@ -95,9 +95,47 @@ open class AltaPlayHdmiRemoteService : AccessibilityService() {
         } catch (_: Exception) { }
     }
 
+    /** Launch the installed Android TV edition of Shahid on the television itself. */
+    private fun launchShahid(): Boolean {
+        for (pkg in listOf("net.mbc.shahidTV", "net.mbc.shahid")) {
+            val launch = packageManager.getLaunchIntentForPackage(pkg) ?: continue
+            try {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+                return true
+            } catch (_: Exception) { }
+        }
+        return false
+    }
+
+    private fun handleRed(event: KeyEvent): Boolean {
+        if (!setup.getBoolean("setup_complete", false)) return false
+        if (event.action == KeyEvent.ACTION_UP) return swallowed.remove(event.keyCode)
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return swallowed.contains(event.keyCode)
+        val opened = HdmiInputController.openSavedInput(this)
+        if (opened) {
+            prefs.edit().putBoolean("armed", true).putBoolean("hdmi_seen", false).apply()
+            startConnectionService()
+            swallowed.add(event.keyCode)
+        }
+        return opened
+    }
+
+    private fun handleGreen(event: KeyEvent): Boolean {
+        if (!setup.getBoolean("setup_complete", false)) return false
+        if (event.action == KeyEvent.ACTION_UP) return swallowed.remove(event.keyCode)
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return swallowed.contains(event.keyCode)
+        val launched = launchShahid()
+        if (launched) swallowed.add(event.keyCode)
+        return launched
+    }
+
     private fun mapKey(code: Int): Int? = when (code) {
-        KeyEvent.KEYCODE_PROG_RED -> 6
+        // G-MScreen 1040 remote values: yellow/menu=6, blue/audio shortcut=54.
         KeyEvent.KEYCODE_PROG_BLUE -> 54
+        KeyEvent.KEYCODE_PROG_YELLOW -> 6
         KeyEvent.KEYCODE_PAGE_UP -> 35
         KeyEvent.KEYCODE_PAGE_DOWN -> 36
         KeyEvent.KEYCODE_DPAD_UP -> 1
@@ -106,7 +144,7 @@ open class AltaPlayHdmiRemoteService : AccessibilityService() {
         KeyEvent.KEYCODE_DPAD_RIGHT -> 4
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> 5
         KeyEvent.KEYCODE_MENU -> 6
-        KeyEvent.KEYCODE_BACK -> 7
+        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> 7
         KeyEvent.KEYCODE_CHANNEL_UP -> 69
         KeyEvent.KEYCODE_CHANNEL_DOWN -> 70
         KeyEvent.KEYCODE_GUIDE -> 32
@@ -118,7 +156,13 @@ open class AltaPlayHdmiRemoteService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
-        if (event == null || !armValid()) return false
+        if (event == null) return false
+
+        // Red and green are television-level shortcuts, not receiver commands.
+        if (event.keyCode == KeyEvent.KEYCODE_PROG_RED) return handleRed(event)
+        if (event.keyCode == KeyEvent.KEYCODE_PROG_GREEN) return handleGreen(event)
+
+        if (!armValid()) return false
 
         if (event.keyCode in listOf(
                 KeyEvent.KEYCODE_HOME,
